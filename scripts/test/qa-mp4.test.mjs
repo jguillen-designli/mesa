@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ffmpegArgs, resolveFfmpeg } from "../qa-mp4.mjs";
+import { cli, ffmpegArgs, resolveFfmpeg } from "../qa-mp4.mjs";
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "qa-mp4.mjs");
 const RUN = "20261214-1009-b61d37c-full";
@@ -242,6 +242,69 @@ test("a run folder with no .webm is fine: exit 0, one line saying so, nothing wr
     assert.equal(res.status, 0);
     assert.match(res.stdout, /no \.webm/);
     assert.deepEqual(readdirSync(s.runDir), []);
+  } finally {
+    s.cleanup();
+  }
+});
+
+// ---------- the CLI reads <repo>/.env.local: agent shells do not carry MESA_QA_RECORDINGS ----------
+
+/** cli() in process with an injected env and env file, a fake ffmpeg run and captured output. */
+function viaCli(s, dirs, { env, file }) {
+  const calls = [];
+  const out = [];
+  const envFile = join(s.bin, ".env.local");
+  if (file !== undefined) writeFileSync(envFile, file);
+  const run = async (cmd, args) => {
+    calls.push({ cmd, args });
+    writeFileSync(args.at(-1), "mp4-bytes");
+  };
+  return cli(dirs, { env, envFile, run, stdout: (l) => out.push(l), stderr: (l) => out.push(l) }).then((code) => ({ code, calls, out }));
+}
+
+test("the CLI takes MESA_QA_RECORDINGS and MESA_FFMPEG from .env.local when the process env lacks them", { todo: "t124" }, async () => {
+  const s = setup();
+  try {
+    const r = await viaCli(s, [s.runDir], { env: { PATH: "" }, file: `# comment\nMESA_QA_RECORDINGS=${s.root}\nMESA_FFMPEG="${s.ffmpeg}"\nOTHER=1\n` });
+    assert.equal(r.code, 0, r.out.join("\n"));
+    assert.equal(r.calls.length, 1);
+    assert.equal(r.calls[0].cmd, s.ffmpeg);
+    assert.equal(readFileSync(join(s.runDir, "walk.mp4"), "utf8"), "mp4-bytes");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("a value already in the process env wins over .env.local, an empty one too", { todo: "t124" }, async () => {
+  const s = setup();
+  const other = tmp("mesa-qa-mp4-other-");
+  try {
+    const file = `MESA_QA_RECORDINGS=${s.root}\nMESA_FFMPEG=${s.ffmpeg}\n`;
+    const wrongRoot = await viaCli(s, [s.runDir], { env: { MESA_QA_RECORDINGS: other }, file });
+    assert.equal(wrongRoot.code, 3);
+    const emptyRoot = await viaCli(s, [s.runDir], { env: { MESA_QA_RECORDINGS: "" }, file });
+    assert.equal(emptyRoot.code, 3);
+    const wrongFfmpeg = await viaCli(s, [s.runDir], { env: { MESA_QA_RECORDINGS: s.root, MESA_FFMPEG: join(s.bin, "nope") }, file });
+    assert.equal(wrongFfmpeg.code, 2);
+    assert.equal(existsSync(join(s.runDir, "walk.mp4")), false);
+  } finally {
+    s.cleanup();
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test("a missing or unreadable .env.local changes nothing, and no value from the file is ever printed", { todo: "t124" }, async () => {
+  const s = setup();
+  try {
+    const none = await viaCli(s, [s.runDir], { env: { PATH: "" } });
+    assert.equal(none.code, 3);
+    const secret = "s3cret-value-123";
+    const junk = await viaCli(s, [s.runDir], { env: { PATH: "" }, file: `API_TOKEN=${secret}\nMESA_QA_RECORDINGS=/nowhere/${secret}\nMESA_FFMPEG=/nowhere/${secret}\n` });
+    assert.equal(junk.code, 3);
+    assert.equal(junk.out.join("\n").includes(secret), false);
+    const ffmpegGone = await viaCli(s, [s.runDir], { env: { PATH: "" }, file: `MESA_QA_RECORDINGS=${s.root}\nMESA_FFMPEG=/nowhere/${secret}\n` });
+    assert.equal(ffmpegGone.code, 2);
+    assert.equal(ffmpegGone.out.join("\n").includes(secret), false);
   } finally {
     s.cleanup();
   }

@@ -172,6 +172,11 @@ export async function main(argv, { env = process.env, exists = isExecutable, run
   return 0;
 }
 
+// Stub (t124, the test commit): the implementation comes in the next commit.
+export function cli() {
+  throw new Error("not implemented");
+}
+
 const entry = (() => {
   try {
     return process.argv[1] ? pathToFileURL(fs.realpathSync(process.argv[1])).href : "";
