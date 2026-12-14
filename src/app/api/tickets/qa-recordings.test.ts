@@ -84,7 +84,7 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
     expect((await get("t999", RUN, "walk.webm")).status).toBe(404);
   });
 
-  it.fails("index.html is served as html with the CSP that lets its video play and nothing call Mesa (sandboxed: no same-origin access to Mesa)", async () => {
+  it("index.html is served as html with the CSP that lets its video play and nothing call Mesa (sandboxed: no same-origin access to Mesa)", async () => {
     const res = await get(ref, RUN, "index.html");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
@@ -138,7 +138,7 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
     }
   });
 
-  it.fails("every html response carries the CSP, whatever its name, and a name whose case differs from the file on disk is refused", async () => {
+  it("every html response carries the CSP, whatever its name, and a name whose case differs from the file on disk is refused", async () => {
     fs.writeFileSync(path.join(runDir, "other.html"), "<html>other</html>");
     const other = await get(ref, RUN, "other.html");
     expect(other.status).toBe(200);

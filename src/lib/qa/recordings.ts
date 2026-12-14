@@ -166,7 +166,8 @@ export function resolveRunFile(root: string | null | undefined, ref: string, run
   try {
     if (!FILE_RE.test(file)) return null;
     const dir = runDirOf(root, ref, run);
-    const f = dir ? childFile(dir, file) : null;
+    // The exact on-disk name only: on a case-insensitive disk (APFS) "Index.html" would open index.html under another name.
+    const f = dir && fs.readdirSync(dir).includes(file) ? childFile(dir, file) : null;
     return f ? { ...f, type: TYPES[file.slice(file.lastIndexOf(".") + 1)]! } : null;
   } catch {
     return null;

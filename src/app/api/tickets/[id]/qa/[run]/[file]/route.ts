@@ -6,9 +6,13 @@ import { QA_GONE, parseRange, qaRoot, resolveRunFile } from "@/lib/qa/recordings
 
 export const dynamic = "force-dynamic";
 
-/** index.html comes from the product under test: its own video plays from this route and its inline script runs, nothing can call Mesa. */
-const INDEX_CSP =
-  "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+/**
+ * An html page comes from the product under test: its own video plays from this route and its inline script runs, nothing
+ * can call Mesa. `sandbox allow-scripts` (no allow-same-origin) gives the page an opaque origin, so it cannot open a Mesa
+ * window and use it, and `connect-src 'none'` stops its own fetches.
+ */
+const PAGE_CSP =
+  "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox allow-scripts";
 
 /**
  * GET /api/tickets/:id/qa/:run/:file (t123, "Grabaciones QA"): a recording of the ticket's own run, streamed from
@@ -32,7 +36,7 @@ export const GET = route<{ id: string; run: string; file: string }>(async (req, 
     "content-type": f.type,
     "accept-ranges": "bytes",
     "content-disposition": `inline; filename="${file}"`,
-    ...(file === "index.html" ? { "content-security-policy": INDEX_CSP } : {}),
+    ...(f.type.startsWith("text/html") ? { "content-security-policy": PAGE_CSP } : {}),
   };
   const { start, end } = range ?? { start: 0, end: f.size - 1 };
   headers["content-length"] = String(f.size === 0 ? 0 : end - start + 1);
