@@ -27,6 +27,7 @@ import { cardOf, keysLine, multiStep } from "@/lib/domain/ticket-questions";
 import { checklistOf } from "@/lib/domain/ticket-checklists";
 import { ChecklistCard } from "./ChecklistCard";
 import { QuestionCard } from "./QuestionCard";
+import { QaRuns } from "./QaRuns";
 import { PauseBar } from "./PauseBar";
 import { answersOf, livePicks, type Picks } from "./card";
 import { firstLine, repeatsReviewCard } from "@/lib/domain/review-repeat";
@@ -470,6 +471,8 @@ export function Thread({ data, listening, pick, verbs, onChanged, focusMode, onT
               ))}
             </div>
           ) : null}
+
+          <QaRuns ticketRef={t.ref} runs={data.qaRuns} />
 
           <StatusLine t={t} listening={listening} />
           <Agents data={data} />

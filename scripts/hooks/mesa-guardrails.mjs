@@ -43,7 +43,7 @@
 //                parameter beyond eventId/calendarId/startTime/endTime/timeZone/notificationLevel.
 //                Mesa unreachable = blocked (nothing goes out unseen).
 //   G10 (rule 3) Nobody approves (and so never picks the send mode), schedules, denies or undoes a salida, closes a
-//                Slack draft as sent ("Ya lo envié"), opens a salida file's folder ("Abrir carpeta", t87), approves a plan or decides a permission card through the raw
+//                Slack draft as sent ("Ya lo envié"), opens a salida file's folder ("Abrir carpeta", t87) or a QA recording in Finder ("Ver en Finder", t123), approves a plan or decides a permission card through the raw
 //                API: those are Andrés's clicks. The raw /reviews/:id/close route is blocked the same way (the lead
 //                closes a card with `mesa review close`).
 //   G13 (rule 19, t120) A ticket whose team has a `qa` (live or retired) waits for the owner's final OK. On `mesa ticket close <ref>` or
@@ -836,8 +836,8 @@ export async function check(input, { fetchImpl = fetch, base, sandbox = hookSand
 
     // G10 (rule 3): approving is Andrés's, in the Mesa UI. No session calls approve/schedule/deny/undo, approves a
     // plan or decides a permission card through the raw API (the CLI has no such verbs on purpose).
-    if (/(127\.0\.0\.1|localhost|\[::1\]):(8790|8796)\/api\//.test(cmd) && /\/transition\b|\/plan\/approve\b|\/approvals\/[^/\s"']+\/(decision|approve|read-config|deny)\b|\/approvals\/grants\/|\/tickets\/[^/\s"']+\/permission-request\b|\/reviews\/[^/\s"']+\/(actions|close)\b|\/attachments\/[^/\s"']+\/approved\b|\/salidas\/[^/\s"']+\/uploads\b|\/salidas\/[^/\s"']+\/files\/[^/\s"']+\/folder\b|\/select\b|\/edit\b/.test(cmd) && /\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|fetch)\b/i.test(cmd)) {
-      return block("G10", "rule 3: approvals (and the send mode they carry), \"Ya lo envié\", \"Abrir carpeta\" (it launches Explorer on his PC), plan approvals, permission decisions and Pídeme permiso are " + OWNER + "'s, in the Mesa UI. Use the mesa CLI verbs (propose, version, sent, drafted, failed) and wait for the wake event.");
+    if (/(127\.0\.0\.1|localhost|\[::1\]):(8790|8796)\/api\//.test(cmd) && /\/transition\b|\/plan\/approve\b|\/approvals\/[^/\s"']+\/(decision|approve|read-config|deny)\b|\/approvals\/grants\/|\/tickets\/[^/\s"']+\/permission-request\b|\/reviews\/[^/\s"']+\/(actions|close)\b|\/attachments\/[^/\s"']+\/approved\b|\/salidas\/[^/\s"']+\/uploads\b|\/salidas\/[^/\s"']+\/files\/[^/\s"']+\/folder\b|\/tickets\/[^/\s"']+\/qa\/[^/\s"']+\/reveal\b|\/select\b|\/edit\b/.test(cmd) && /\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|fetch)\b/i.test(cmd)) {
+      return block("G10", "rule 3: approvals (and the send mode they carry), \"Ya lo envié\", \"Abrir carpeta\" (it launches Explorer on his PC), \"Ver en Finder\" on a QA recording (it opens Finder on his Mac), plan approvals, permission decisions and Pídeme permiso are " + OWNER + "'s, in the Mesa UI. Use the mesa CLI verbs (propose, version, sent, drafted, failed) and wait for the wake event.");
     }
 
     // G10 (t143 PR5): a card is filed only by the permission hooks (node, straight to Mesa). A session that POSTs a card

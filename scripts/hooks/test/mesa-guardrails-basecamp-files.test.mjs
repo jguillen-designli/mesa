@@ -412,7 +412,7 @@ test("G10: nobody opens a salida file's folder through the raw API (it launches 
 });
 
 // t123: "Ver en Finder" on a ticket's QA recording launches Finder on his Mac, so it is his click like "Abrir carpeta".
-test("G10: nobody reveals a ticket's QA recording through the raw API (it opens Finder on the Mac)", { todo: "t123" }, async () => {
+test("G10: nobody reveals a ticket's QA recording through the raw API (it opens Finder on the Mac)", async () => {
   for (const url of ["http://127.0.0.1:8790/api/tickets/t119/qa/20261214-1009-b61d37c-full/reveal", "http://localhost:8796/api/tickets/tk_abc123/qa/20261214-1009-b61d37c-full/reveal/"]) {
     for (const who of [lead, fakeAgent({ name: "dev-t123" }).input]) {
       const r = await run(who, "Bash", { command: `curl -s -X POST ${url}` });

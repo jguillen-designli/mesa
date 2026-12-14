@@ -53,7 +53,11 @@ const PAIR_PATH = "/pair";
 /** Paths that only answer to a request that is local to this PC, even with a valid token. */
 const LOCAL_ONLY_PREFIXES = ["/api/pairing"];
 /** Local-only routes with an id in the middle: "Abrir carpeta" launches Explorer on this PC (t87), so never from the phone. */
-const LOCAL_ONLY_PATTERNS = [/^\/api\/salidas\/[^/]+\/files\/[^/]+\/folder\/?$/];
+const LOCAL_ONLY_PATTERNS = [
+  /^\/api\/salidas\/[^/]+\/files\/[^/]+\/folder\/?$/,
+  // t123: a ticket's QA recordings (files under ~/Movies) and "Ver en Finder" never leave this PC.
+  /^\/api\/tickets\/[^/]+\/qa\/[^/]+\/[^/]+\/?$/,
+];
 
 export interface HeaderReader {
   get(name: string): string | null;

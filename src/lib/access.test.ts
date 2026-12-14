@@ -146,7 +146,7 @@ describe("decideAccess", () => {
     expect(await decide(withJwt(), env, "/api/salidas/sa_1/files/0", TOKEN)).toEqual({ allow: true, reason: "token" });
   });
 
-  it.fails("QA recordings (t123): the file route and Ver en Finder only answer to the PC itself, even with the JWT and the token", async () => {
+  it("QA recordings (t123): the file route and Ver en Finder only answer to the PC itself, even with the JWT and the token", async () => {
     const file = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/t119-full-walkthrough.webm";
     const index = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/index.html";
     const reveal = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/reveal";

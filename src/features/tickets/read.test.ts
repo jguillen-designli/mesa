@@ -239,7 +239,7 @@ describe("threadData related (Relacionado)", () => {
   });
 });
 
-// t123: "Grabaciones QA". threadData scans MESA_QA_RECORDINGS/<ticket ref>/ and carries the runs; marked it.fails in the red commit.
+// t123: "Grabaciones QA". threadData scans MESA_QA_RECORDINGS/<ticket ref>/ and carries the runs.
 describe("threadData qaRuns (Grabaciones QA)", () => {
   const RUN = "20261214-1009-b61d37c-full";
   const qaRunsOf = (d: ThreadData) => (d as unknown as { qaRuns: QaRun[] }).qaRuns;
@@ -254,7 +254,7 @@ describe("threadData qaRuns (Grabaciones QA)", () => {
   });
   const ticket = (title: string) => r.tickets.create({ direction: "andres_asks", title, body: title, ownerSession: "lead" }, at(1000));
 
-  it.fails("lists the runs of this ticket's own folder, newest first", () => {
+  it("lists the runs of this ticket's own folder, newest first", () => {
     const t = ticket("QA");
     const other = ticket("Otro");
     for (const run of [RUN, "20261214-1003-c8d1483-full"]) fs.mkdirSync(path.join(rec, t.ref, run), { recursive: true });
@@ -266,7 +266,7 @@ describe("threadData qaRuns (Grabaciones QA)", () => {
     expect(qaRunsOf(threadData(r, other.id, now)).map((x) => x.run)).toEqual(["20261201-0800-aaaaaaa"]);
   });
 
-  it.fails("is an empty list, never an error, when the variable is unset, the folder is missing or the ticket has no runs", () => {
+  it("is an empty list, never an error, when the variable is unset, the folder is missing or the ticket has no runs", () => {
     const t = ticket("QA");
     expect(qaRunsOf(threadData(r, t.ref, now))).toEqual([]);
     vi.stubEnv("MESA_QA_RECORDINGS", "");
