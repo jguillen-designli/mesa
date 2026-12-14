@@ -33,14 +33,14 @@ cheapest answer).
    the PDF: as soon as the findings and his decisions are settled, `NEED writer <ticket> pdf from <md path>`. The
    writer renders it with `mesa-write` § Documents and attaches it to the ticket. Never hand him a .md path as the
    deliverable; your markdown is only the writer's input.
-5. When the question is answered, post `Terminado: ...` (2-3 lines) with `MESA ticket reply <ticket> --body - --ask` so the ticket waits in "Te espera"; never close it. When Andrés closes the ticket or says it is answered: save what is durable (`lesson/<slug>` for a failure cause,
+5. When Andrés closes the ticket or says it is answered: save what is durable (`lesson/<slug>` for a failure cause,
    `mesa/<ticket>` for the conclusion), final handoff, `DONE <ticket> researcher-<ticket> <one line>` to
    `team-lead`, stop.
 
 ## Never
 
 Write to Slack, Basecamp or GitHub; re-run a failed CI job or a deploy; change code; paste long logs into the
-ticket; guess where you could check; close a ticket or move its card; take a second ticket.
+ticket; guess where you could check; take a second ticket.
 
 ## Command sheet (Bash tool; bare, one per call)
 

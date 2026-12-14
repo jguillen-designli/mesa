@@ -512,54 +512,148 @@ test("G4: withdrawing a salida and closing a review card are the lead's; a teamm
   assert.equal(await rule(sh(mate(), "node G:/WorkSpace/designli/ops/bin/mesa review show rv_1")), null);
 });
 
-test("G13: nobody closes a ticket or moves its card to done, the lead included, Bash and PowerShell", async () => {
-  const closes = [
-    "node G:/WorkSpace/designli/ops/bin/mesa ticket close t120",
-    "node /Users/x/ops/bin/mesa ticket close t120",
-    "mesa.cmd ticket close t120",
-    "node G:/WorkSpace/designli/ops/bin/mesa task move ta_1 done",
-    "mesa task move ta_1 done",
-    'node G:/WorkSpace/designli/ops/bin/mesa task move "ta_1" done',
-  ];
-  for (const c of closes) {
+// ---------- G13: a ticket with qa on its team waits for the owner's final OK (t120) ----------
+
+const M = "node G:/WorkSpace/designli/ops/bin/mesa";
+const teamOf = (...roles) => roles.map(([name, role, status]) => ({ name, role, status, ticketId: "tk_x", owner: role === "tl", ticketRef: "t200" }));
+const qaTeam = teamOf(["tl-t200", "tl", "live"], ["dev-t200", "dev", "retired"], ["qa-t200", "qa", "retired"]);
+const plainTeam = teamOf(["tl-t201", "tl", "live"], ["dev-t201", "dev", "live"]);
+const g13Mesa = () =>
+  fakeMesa({
+    "GET /api/tickets/t200/context": { ticket: { ref: "t200", id: "tk_qa" }, team: qaTeam },
+    "GET /api/tickets/tk_qa/context": { ticket: { ref: "t200", id: "tk_qa" }, team: qaTeam },
+    "GET /api/tickets/t201/context": { ticket: { ref: "t201", id: "tk_plain" }, team: plainTeam },
+    "GET /api/tickets/tk_plain/context": { ticket: { ref: "t201", id: "tk_plain" }, team: plainTeam },
+    "GET /api/tasks/ta_qa": { id: "ta_qa", ticketId: "tk_qa" },
+    "GET /api/tasks/ta_plain": { id: "ta_plain", ticketId: "tk_plain" },
+    "GET /api/tasks/ta_free": { id: "ta_free", ticketId: null },
+  });
+const g13 = (who, command, tool = "Bash") => {
+  const mesa = g13Mesa();
+  return { mesa, result: run(who, tool, { command }, mesa.fetchImpl) };
+};
+const g13rule = async (who, command, tool) => (await g13(who, command, tool).result)?.rule ?? null;
+
+test("G13: a ticket without qa on its team closes for the lead and for a teammate, and its card moves to done", async () => {
+  for (const c of [`${M} ticket close t201`, "mesa.cmd ticket close t201", `${M} task move ta_plain done`, `${M} task move ta_free done`]) {
     for (const who of [lead, mate()]) {
-      const b = await sh(who, c);
-      assert.equal(b?.rule, "G13", c);
-      assert.match(b.reason, /rule 19: .* closes tickets, nobody else/);
-      assert.match(b.reason, /mesa ticket reply <ref> --body - --ask/);
-      assert.match(b.reason, /Terminado:/);
-      assert.equal(await rule(run(who, "PowerShell", { command: c })), "G13", c);
+      assert.equal(await g13rule(who, c), null, c);
+      assert.equal(await g13rule(who, c, "PowerShell"), null, c);
     }
   }
-  // the sandbox board is covered too (live and sandbox)
-  assert.equal(await rule(check({ ...lead, tool_name: "Bash", tool_input: { command: closes[0] } }, { fetchImpl: unreachable, sandbox: true })), "G13");
-  assert.equal(await rule(check({ ...lead, tool_name: "Bash", tool_input: { command: closes[0] } }, { fetchImpl: unreachable, sandbox: false })), "G13");
+  // a card without a ticket never reaches the ticket lookup
+  const { mesa, result } = g13(lead, `${M} task move ta_free done`);
+  await result;
+  assert.deepEqual(mesa.calls.map((c) => c.key), ["GET /api/tasks/ta_free"]);
 });
 
-test("G13: the phrase inside a quoted or heredoc reply body, other stations and the lead's review close pass", async () => {
-  const mesa = "node G:/WorkSpace/designli/ops/bin/mesa";
+test("G13: a ticket with qa (even a retired one) is blocked for a teammate, and for the lead without a non-empty --owner-ok", async () => {
+  const closes = [`${M} ticket close t200`, "mesa.cmd ticket close t200", `${M} ticket close tk_qa`];
+  for (const c of closes) {
+    for (const tool of ["Bash", "PowerShell"]) {
+      const b = await g13(lead, c, tool).result;
+      assert.equal(b?.rule, "G13", c);
+      assert.match(b.reason, /rule 19: t200 has qa on its team/);
+      assert.match(b.reason, /mesa ticket close t200 --owner-ok "</);
+      assert.match(b.reason, /Te espera/);
+    }
+  }
+  for (const empty of [`${M} ticket close t200 --owner-ok ""`, `${M} ticket close t200 --owner-ok "  "`, `${M} ticket close t200 --owner-ok`, `${M} ticket close t200 --owner-ok -`, `${M} ticket close t200 --owner-ok=`]) {
+    assert.equal(await g13rule(lead, empty), "G13", empty);
+  }
+  // a teammate never closes it, with or without the flag, and is told how to finish
+  for (const c of [`${M} ticket close t200`, `${M} ticket close t200 --owner-ok "dale, ciérralo"`]) {
+    for (const tool of ["Bash", "PowerShell"]) {
+      const b = await g13(mate(), c, tool).result;
+      assert.equal(b?.rule, "G13", c);
+      assert.match(b.reason, /you never close it/);
+      assert.match(b.reason, /mesa ticket reply t200 --body - --ask/);
+      assert.match(b.reason, /Terminado:/);
+    }
+  }
+});
+
+test("G13: the lead closes a ticket with qa when the command carries --owner-ok with the owner's words", async () => {
+  for (const c of [
+    `${M} ticket close t200 --owner-ok "ok, ciérralo"`,
+    `${M} ticket close t200 --owner-ok 'lgtm'`,
+    `${M} ticket close t200 --owner-ok=lgtm`,
+    `${M} ticket close --owner-ok "ok, ciérralo" t200`,
+    `${M} ticket close t200 --owner-ok "ok" --session s1`,
+    `mesa.cmd ticket close t200 --owner-ok "ok"`,
+  ]) {
+    assert.equal(await g13rule(lead, c), null, c);
+    assert.equal(await g13rule(lead, c, "PowerShell"), null, c);
+  }
+});
+
+test("G13: task move done on the card of a ticket with qa is blocked for everyone, the --owner-ok flag included", async () => {
+  for (const c of [`${M} task move ta_qa done`, `${M} task move "ta_qa" done`, `mesa.cmd task move ta_qa done`, `${M} task move ta_qa done --owner-ok "ok"`]) {
+    for (const who of [lead, mate()]) {
+      for (const tool of ["Bash", "PowerShell"]) {
+        const b = await g13(who, c, tool).result;
+        assert.equal(b?.rule, "G13", c);
+        assert.match(b.reason, /rule 19: t200 has qa on its team/);
+        assert.match(b.reason, /nobody moves its card to done/);
+        assert.match(b.reason, /--owner-ok/);
+      }
+    }
+  }
+  // the other stations are untouched, with no lookup
+  for (const c of [`${M} task move ta_qa waiting`, `${M} task move ta_qa doing`, `${M} task move ta_qa todo`]) {
+    const { mesa, result } = g13(lead, c);
+    assert.equal((await result)?.rule ?? null, null, c);
+    assert.equal(mesa.calls.length, 0, c);
+  }
+});
+
+test("G13: quoted text and heredoc / here-string bodies that mention the verbs pass without a lookup", async () => {
   const passes = [
-    `${mesa} ticket reply t120 --body "Terminado: never run mesa ticket close" --ask`,
-    `${mesa} ticket reply t120 --body 'do not mesa task move ta_1 done' --ask`,
-    `${mesa} ticket reply t120 --body - --ask <<'EOF'\nTerminado: nobody runs mesa ticket close or mesa task move ta_1 done.\nEOF`,
-    `${mesa} handoff t120 --agent dev-t120 --status done --body - <<'EOF'\nnever mesa ticket close\nEOF`,
-    `${mesa} task move ta_1 waiting`,
-    `${mesa} task move ta_1 doing`,
-    `${mesa} ticket show t120`,
-    `${mesa} ticket reopen t120 --reason "again"`,
+    `${M} ticket reply t200 --body "Terminado: never run mesa ticket close" --ask`,
+    `${M} ticket reply t200 --body 'do not mesa task move ta_qa done' --ask`,
+    `${M} ticket reply t200 --body - --ask <<'EOF'\nTerminado: the lead runs mesa ticket close t200 --owner-ok "x", nobody runs mesa task move ta_qa done.\nEOF`,
+    `${M} handoff t200 --agent dev-t200 --status done --body - <<'EOF'\nnever mesa ticket close\nEOF`,
+    `${M} ticket show t200`,
+    `${M} ticket reopen t200 --reason "again"`,
+    `${M} ticket close`,
     `git grep -n "ticket close|task move .* done" -- docs`,
   ];
   for (const c of passes) {
-    assert.equal(await rule(sh(lead, c)), null, c);
-    assert.equal(await rule(sh(mate(), c)), null, c);
+    for (const who of [lead, mate()]) {
+      const { mesa, result } = g13(who, c);
+      assert.equal((await result)?.rule ?? null, null, c);
+      assert.equal(mesa.calls.length, 0, c);
+    }
   }
-  assert.equal(await rule(run(lead, "PowerShell", { command: `${mesa} ticket reply t120 --body @'\nTerminado: never mesa ticket close\n'@ --ask` })), null);
+  const here = `${M} ticket reply t200 --body @'\nTerminado: never mesa ticket close t200\n'@ --ask`;
+  const { mesa, result } = g13(lead, here, "PowerShell");
+  assert.equal((await result)?.rule ?? null, null);
+  assert.equal(mesa.calls.length, 0);
+  // a close after a heredoc is still a close; so is one after a quoted argument
+  assert.equal(await g13rule(lead, `${M} handoff t1 --body - <<'EOF'\nhi\nEOF\n${M} ticket close t200`), "G13");
+  assert.equal(await g13rule(lead, `${M} ticket close t200 --session "s 1"`), "G13");
   // the lead's own review-card close is unaffected (G4 still blocks a teammate)
-  const review = `${mesa} review close rv_1 --reason "stale card"`;
-  assert.equal(await rule(sh(lead, review)), null);
-  assert.equal(await rule(sh(mate(), review)), "G4");
-  // a close after a heredoc is still a close
-  assert.equal(await rule(sh(lead, `${mesa} handoff t1 --body - <<'EOF'\nhi\nEOF\n${mesa} ticket close t1`)), "G13");
+  assert.equal(await g13rule(lead, `${M} review close rv_1 --reason "stale card"`), null);
+  assert.equal(await g13rule(mate(), `${M} review close rv_1 --reason "stale card"`), "G4");
+});
+
+test("G13: Mesa unreachable or a failed lookup blocks the close, live and sandbox", async () => {
+  for (const c of [`${M} ticket close t201`, `${M} task move ta_plain done`]) {
+    for (const who of [lead, mate()]) {
+      const b = await sh(who, c);
+      assert.equal(b?.rule, "G13", c);
+      assert.match(b.reason, /Mesa is unreachable or the ticket lookup failed/);
+      assert.equal(await rule(run(who, "PowerShell", { command: c })), "G13", c);
+    }
+  }
+  const down = (sandbox) => check({ ...lead, tool_name: "Bash", tool_input: { command: `${M} ticket close t201` } }, { fetchImpl: unreachable, sandbox });
+  assert.equal(await rule(down(true)), "G13");
+  assert.equal(await rule(down(false)), "G13");
+  // a task or ticket Mesa does not know, and a context without a team, fail the lookup
+  const noTeam = fakeMesa({ "GET /api/tickets/t9/context": { ticket: { ref: "t9" } } });
+  assert.equal(await rule(run(lead, "Bash", { command: `${M} ticket close t9` }, noTeam.fetchImpl)), "G13");
+  const notFound = fakeMesa({ "GET /api/tasks/ta_x": [404, { error: { message: "not found" } }] });
+  assert.equal(await rule(run(lead, "Bash", { command: `${M} task move ta_x done` }, notFound.fetchImpl)), "G13");
 });
 
 // ---------- G11: sandbox (MESA_ENV=sandbox) ----------

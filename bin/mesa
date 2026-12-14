@@ -49,8 +49,9 @@ Tickets
                   the ticket's checklists has it (else a 400 "ambiguous" names the options); "mesa ticket context" lists the steps
   mesa ticket plan <id|ref> --action "kind:source:direct|needs_ok:label"...
   mesa ticket claim <id|ref>      take an Andrés request and start work
-  mesa ticket close <id|ref>      Andrés only, from the board: the server refuses it from the CLI (403) and the guard hook G13 blocks the call.
-                  Finish with: mesa ticket reply <ref> --body - --ask ("Terminado: ..."): the ticket waits in "Te espera"
+  mesa ticket close <id|ref> [--owner-ok "<words>"]
+                  a ticket with qa on its team waits for Andrés's final OK (hook G13): the lead closes it only with --owner-ok, his words
+                  quoted; the CLI first posts 'Cerrado con el OK de Andrés: "<words>"' on the ticket, then closes. Any other ticket needs no flag
   mesa ticket pause <id|ref> --reason R [--until-ticket tN] [--until <datetime>]
                   "En pausa": blocked on something else (another ticket, a third party, a date). R is required unless --until is given.
                   --until <datetime> (2026-11-18T09:00 in Bogota time, a bare date = 09:00, or a full ISO instant with Z or an
@@ -188,7 +189,7 @@ Tasks (Tablero)
                                                    "Dárselo a Claude" on an existing card (idempotent; samples refused)
   mesa task list [--station S] [--source S]
   mesa task move <id> <station>                    inbox|todo|doing|waiting|done (Sin sincronizar until the Project acks)
-                                                   station done is Andrés's (hook G13 blocks it for sessions): the card follows its ticket
+                                                   station done on the card of a ticket with qa is blocked (hook G13): close the ticket
 
 Items and memory
   mesa item upsert --json JSON                     ItemInput (source, externalId, kind, title, ...); an ignored project's
@@ -522,8 +523,19 @@ async function main() {
         }
         case "claim":
           return out(await call("POST", `/api/tickets/${enc(need(id, "<id>"))}/transition`, { event: "claim", session: needSession() }));
-        case "close":
+        case "close": {
+          // --owner-ok "<words>": the lead's quote of Andrés's OK on a ticket with qa (hook G13). It is posted on the ticket first, so
+          // the OK is visible and auditable, then the ticket closes.
+          if (opt["owner-ok"] !== undefined) {
+            const words = need(typeof opt["owner-ok"] === "string" ? opt["owner-ok"].trim() : opt["owner-ok"], "--owner-ok \"<words>\"");
+            await call("POST", `/api/tickets/${enc(need(id, "<id>"))}/messages`, {
+              author: "claude",
+              body: `Cerrado con el OK de ${OWNER}: "${words}"`,
+              session,
+            });
+          }
           return out(await call("POST", `/api/tickets/${enc(need(id, "<id>"))}/transition`, { event: "close", by: "claude", session }));
+        }
         case "pause":
         case "ongoing": {
           const until = opt["until-ticket"];

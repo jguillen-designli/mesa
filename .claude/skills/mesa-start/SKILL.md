@@ -87,7 +87,7 @@ Confirm the hooks see teammates the way they were built for (`docs/TEAM.md` § 1
 - [ ] Let it try to stop without a handoff: the Stop hook must refuse once with rule 6 (H1). Then it writes the
       handoff and stops.
 - [ ] Have it SendMessage a retired name (retire a dummy first): G2 must block it.
-- [ ] Leave the test ticket in "Te espera" (`MESA ticket reply <ref> --body - --ask`, "Terminado: ..."; Andrés closes it), retire the researcher, and `mem_save` topic `mesa/setup` with what passed. If a check
+- [ ] Close the test ticket, retire the researcher, and `mem_save` topic `mesa/setup` with what passed. If a check
       fails, write the observed hook input shape into that observation and tell Andrés in one line.
 
 ## 2. Register and watch
@@ -148,7 +148,7 @@ Spawning only for what § 1's gate adds beyond plain requests. The same 5-workin
 | `ticket.document_approved` | payload `{ ref, ticketRef, attachmentId, version }` (Andrés pressed "Aprobar" on a version of a PDF in the review view; one wake per approval). Relay `ANSWER <ref> document_approved <attachmentId> <version>` to the live owner (none live: spawn one), or act on it yourself when you own the ticket. It means that version is final: the owner moves on to the next step (the salida that carries the document, the close) and reads `documents[].approvedVersion` in `MESA ticket context <ref>`. If a newer version exists than the approved one, say so in the reply. Nothing goes outward from this event |
 | `ticket.plan_approved` | relay by payload `{ ref, approved?, revoked?, partial }` to the owner, ids space-separated: `revoked` present -> `ANSWER <ref> plan_revoked <ids>` (those steps are planned again and must not run); `partial: true` with `approved` -> `ANSWER <ref> plan_approved partial <ids>`; otherwise (full) `ANSWER <ref> plan_approved`. The owner re-reads the action states |
 | `ticket.permission_requested` | payload `{ ticketRef, messageId }` ("Pídeme permiso" on the ticket): `ANSWER <ref> permission_requested <messageId>` to the live owner, who relays it to the blocked teammate (`docs/TEAM.md` § 6). Nothing live: leave it, it shows in `ticket context`. Never edit a settings file yourself; for your own prompts use `mesa lead focus <ref>` |
-| `ticket.closed` / `ticket.reopened` | `CLOSED <ref>` (Andrés closed it) only to a live owner, never spawn one for it; `REOPENED <ref>` to the owner (spawn one if needed) |
+| `ticket.closed` / `ticket.reopened` | `CLOSED <ref>` / `REOPENED <ref>` to the owner (spawn one if needed) |
 | `ticket.resumed` (a paused or ongoing ticket came back to Claude: Andrés pressed "Reanudar", the ticket it was paused until closed, or its return date arrived, t191) | payload `{ ref, ticketRef, by: "andres"|"dependency"|"date", dependencyRef?, until? }`. Idempotent: `MESA ticket show <ref>` (skip it if it is no longer `waiting_claude`). `RESUMED <ref> by <by> [after <dependencyRef>|at <until>]` to the live owner (a `by: "date"` resume is the one that fires on its own, also right after a Mesa restart for a date that passed meanwhile; Andrés already got the push "Vuelve · tN"); none live: spawn one from the brief and the latest handoff (`MESA ticket context <ref>`). Claude's own `mesa ticket resume` sends no wake |
 | `salida.turn` | `ANSWER <ref> salida.turn <salida> <turn>` to the ticket's writer (spawn one if none) |
 | `salida.released` | send it now: `mesa-salida` § Send (Slack: by the payload's `mode`, a draft or a direct send; github salidas: `mesa-review` § Lead writes) |
@@ -159,11 +159,15 @@ Spawning only for what § 1's gate adds beyond plain requests. The same 5-workin
 | `sweep.requested` | never reaches you: "Barrer ahora" wakes the session `sweeper` directly. If Andrés says it did nothing, check `MESA team list --status live` has a sweeper and spawn one (§ 4) |
 | `task.moved` | nothing (the server syncs the GitHub Project) |
 
-**The card follows the ticket** (Andrés: "todo está relacionado"). Every ticket with a `taskId` has a card, and the server
-moves it in the same transaction as every status change: claim or work started → En curso; waiting on Andrés → Esperando;
-reopened → En curso. Never run `MESA task move` for a status change, and never close a ticket or move a card to done
-(`MESA ticket close`, `MESA task move <id> done`: hook G13, preamble rule 19): finished work waits in "Te espera" and Andrés
-closes it. After a batch, you may compare `MESA task list` against `MESA ticket list --open`; a mismatch is reported to him, not fixed by hand.
+**Tickets and Tablero cards move together** (Andrés: "todo está relacionado"). Every ticket with a `taskId` has a
+card. Whenever you change the ticket, move its card in the same step with `MESA task move <taskId> <station>`:
+claim or work started → `doing`; waiting on Andrés → `waiting`; closed (Done) → `done`; reopened → `doing`. This
+applies until t10 improvement 8 makes the server do it. After any batch of closes, check `MESA task list`
+against `MESA ticket list --open`.
+
+**The QA exception (t120, `docs/TEAM.md` § 4):** a ticket with qa on its team is not closed on `DONE`: it waits in "Te espera"
+for Andrés's final OK (hook G13). When he gives it, in the ticket (`ticket.answered`) or to you, close it with
+`MESA ticket close <ref> --owner-ok "<his words>"` without asking again.
 
 Relay: when the Agent tool spawns without a named team, names do not resolve, so teammates send to `main` with
 `TO <name>:` as the first line (preamble rule 17). Keep a name → agentId map in

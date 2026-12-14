@@ -46,11 +46,14 @@
 //                Slack draft as sent ("Ya lo envié"), opens a salida file's folder ("Abrir carpeta", t87), approves a plan or decides a permission card through the raw
 //                API: those are Andrés's clicks. The raw /reviews/:id/close route is blocked the same way (the lead
 //                closes a card with `mesa review close`).
-//   G13 (rule 19) Nobody closes a ticket or moves its card to done: `mesa ticket close` and `mesa task move <id> done`
-//                (mesa or mesa.cmd, Bash and PowerShell, every session: the lead, teammates, live and sandbox) are blocked.
-//                Matched on the command with quoted text and heredoc / here-string bodies removed, so a reply body that
-//                mentions them passes. Finish with `mesa ticket reply <ref> --body - --ask` ("Terminado: ..."): the ticket
-//                waits in "Te espera" and the owner closes it from the board (t120). `mesa review close` stays the lead's (G4).
+//   G13 (rule 19, t120) A ticket whose team has a `qa` (live or retired) waits for the owner's final OK. On `mesa ticket close <ref>` or
+//                `mesa task move <id> done` (mesa or mesa.cmd, Bash and PowerShell, lead and teammates, live and sandbox) the hook
+//                fetches the ticket context (a task's ticketId first; a card without a ticket passes). No qa on the team: pass.
+//                With qa: `task move ... done` is blocked for everyone (close the ticket, the card follows); `ticket close` is
+//                blocked for teammates, and for the lead unless the command carries `--owner-ok "<the owner's words>"` with
+//                non-empty text (bin/mesa posts it on the ticket, then closes). Mesa unreachable or a failed lookup: blocked.
+//                Matched on the command with quoted text and heredoc / here-string bodies removed, so a reply body that mentions
+//                them passes without a lookup. Finish a QA ticket with `mesa ticket reply <ref> --body - --ask` ("Terminado: ...").
 //   G6 (rule 8)  run_in_background for git, gh, tests or builds. Only `mesa wait` may run in the background.
 //   G7 (rule 10) `gh pr create` without --draft, bare force push, --no-verify, `gh auth` changes.
 //   G11 (rule 16) Sandbox (MESA_ENV=sandbox, or `--env sandbox` on the hook command), lead and teammates alike:
@@ -95,13 +98,63 @@ const isGcalWrite = (tool) => {
 const SLACK_SEND_MESSAGE = "mcp__claude_ai_Slack__slack_send_message";
 const SLACK_SEND_DRAFT = "mcp__claude_ai_Slack__slack_send_message_draft";
 
-// A command with its heredoc bodies (`<<'EOF' ... EOF`) and PowerShell here-strings (`@'...'@`, `@"..."@`) removed.
+const nonEmptyLines = (s) => s.split(/\r?\n/).filter((l) => l.trim()).length;
+
+// G13 (rule 19). A command with its heredoc bodies (`<<'EOF' ... EOF`) and PowerShell here-strings (`@'...'@`, `@"..."@`) removed.
 const stripBodies = (cmd) =>
   cmd
     .replace(/<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\r?\n|$)/g, "<<\n")
     .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "''");
 
-const nonEmptyLines = (s) => s.split(/\r?\n/).filter((l) => l.trim()).length;
+// The same text with each quoted string blanked out but its length kept, so a match on it indexes the original.
+const maskQuoted = (s) => s.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (m) => m[0] + "\0".repeat(m.length - 2) + m[m.length - 1]);
+
+const unquote = (t) => t.replace(/^(['"])([\s\S]*)\1$/, "$2");
+
+// `mesa ticket close <ref> [--owner-ok "<words>"]` and `mesa task move <id> <station>` as the command shows them: the
+// verb is found on the text with bodies and quoted strings removed (a reply body that mentions it is text), the arguments
+// are read from the original. Flags that take a value: --owner-ok and --session; the rest are booleans (--json, --human).
+// Returns null when the command is neither, else { verb: "close" | "move", ref | taskId, station?, ownerOk }.
+function closeCall(cmd) {
+  const orig = stripBodies(cmd);
+  const masked = maskQuoted(orig);
+  const m = /\bmesa\b[^\n|;&]*?\b(ticket\s+close|task\s+move)\b/.exec(masked);
+  if (!m) return null;
+  const verb = m[1].startsWith("ticket") ? "close" : "move";
+  const end = masked.slice(m.index + m[0].length).search(/[\n;&|]/);
+  const tail = orig.slice(m.index + m[0].length, end === -1 ? undefined : m.index + m[0].length + end);
+  const pos = [];
+  let ownerOk = "";
+  const toks = tail.match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) ?? [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const name = eq === -1 ? t.slice(2) : t.slice(2, eq);
+      const takes = name === "owner-ok" || name === "session";
+      const val = eq !== -1 ? unquote(t.slice(eq + 1)) : takes && i + 1 < toks.length ? unquote(toks[++i]) : "";
+      if (name === "owner-ok") ownerOk = val.trim() === "-" ? "" : val.trim();
+    } else pos.push(unquote(t));
+  }
+  if (verb === "close") return pos[0] ? { verb, ref: pos[0], ownerOk } : null;
+  if (pos.length < 2 || pos[1] !== "done") return null;
+  return { verb, taskId: pos[0], ownerOk };
+}
+
+// True when the ticket's team (live or retired) has an agent with role "qa". `ref` is a ticket id or ref; a task id goes
+// through GET /api/tasks/<id> first (a card without a ticket is not a QA ticket). Returns { ref, qa } or throws.
+async function ticketHasQa(call, { fetchImpl, base }) {
+  let ticketKey = call.ref;
+  if (call.verb === "move") {
+    const task = await mesaCall(`/api/tasks/${encodeURIComponent(call.taskId)}`, { fetchImpl, base, timeoutMs: 4000 });
+    if (!task?.ticketId) return { ref: null, qa: false };
+    ticketKey = task.ticketId;
+  }
+  const ctx = await mesaCall(`/api/tickets/${encodeURIComponent(ticketKey)}/context`, { fetchImpl, base, timeoutMs: 4000 });
+  if (!Array.isArray(ctx?.team)) throw new Error("the ticket context has no team");
+  const team = ctx.team;
+  return { ref: ctx?.ticket?.ref ?? ticketKey, qa: team.some((a) => a?.role === "qa") };
+}
 
 // G12: a `mesa ticket reply` and its body as the command text shows it (heredoc `--body - <<'EOF'`, PowerShell
 // here-string, here-string piped into `--body -`, or a quoted `--body "..."` / `--body '...'`). `reply` is false when the
@@ -751,10 +804,29 @@ export async function check(input, { fetchImpl = fetch, base, sandbox = hookSand
     const cmd = String(ti.command ?? "");
     const c = cmd.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""'); // quoted text never matches a verb
 
-    // G13 (rule 19): only the owner closes a ticket, from the board. Heredoc and here-string bodies are text, not verbs.
-    const verbs = stripBodies(cmd).replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
-    if (/\bmesa\b[^\n|;&]*\bticket\s+close\b|\bmesa\b[^\n|;&]*\btask\s+move\s+\S+\s+done\b/.test(verbs)) {
-      return block("G13", `rule 19: ${OWNER} closes tickets, nobody else: never \`mesa ticket close\`, never \`mesa task move <id> done\`, not even when the work is finished. Finish with \`mesa ticket reply <ref> --body - --ask\` and a note of 2-3 lines starting "Terminado:": the ticket waits in "Te espera", the card in Esperando, and ${OWNER} closes it from the board. A follow-up goes in a new ticket.`);
+    // G13 (rule 19): a ticket with qa on its team waits for the owner's final OK. Heredoc and here-string bodies and quoted text
+    // are text, not verbs; the ticket is looked up only when the command really is a close or a move to done.
+    const closing = closeCall(cmd);
+    if (closing) {
+      let found;
+      try {
+        found = await ticketHasQa(closing, { fetchImpl, base });
+      } catch (err) {
+        return block("G13", `rule 19: Mesa is unreachable or the ticket lookup failed (${err.message}), so this close cannot be checked for qa on the team (a close needs Mesa anyway). Try again when Mesa is up.`);
+      }
+      if (found.qa) {
+        const ref = found.ref ?? "<ref>";
+        const okCall = `\`mesa ticket close ${ref} --owner-ok "<${OWNER}'s words>"\``;
+        if (closing.verb === "move") {
+          return block("G13", `rule 19: ${ref} has qa on its team, so it waits for ${OWNER}'s final OK: nobody moves its card to done. After his OK the lead closes the ticket (the card follows) with ${okCall}.`);
+        }
+        if (teammate) {
+          return block("G13", `rule 19: ${ref} has qa on its team, so it waits in "Te espera" for ${OWNER}'s final OK and you never close it. Finish with \`mesa ticket reply ${ref} --body - --ask\` and a note of 2-3 lines starting "Terminado:"; the lead closes it after his OK with ${okCall}.`);
+        }
+        if (!closing.ownerOk) {
+          return block("G13", `rule 19: ${ref} has qa on its team: close it only after ${OWNER}'s OK, quoting his words: ${okCall}. Without his OK leave it in "Te espera" (\`mesa ticket reply ${ref} --body - --ask\`, "Terminado: ...").`);
+        }
+      }
     }
 
     const longRunning = /\bmesa\b[^\n|;&]*\bwait\b/.test(cmd) || /^\s*pnpm\s+(-C|--dir)\s+\S*designli[\\/]ops\S*\s+(start|dev)\s*$/.test(cmd) || startsOwnServer(cmd);

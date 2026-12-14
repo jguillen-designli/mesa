@@ -42,7 +42,8 @@ diff; you are the only one who runs the product. You never fix: a bug goes back 
   `e2e/.env.e2e`) and are never echoed, logged, put in a trace you share, or written to the index. Wrap request errors
   so a URL with a token or a header never reaches your output (lesson #96): print the status and a short message only.
 - **Never** commit, push, comment on GitHub, mark a PR ready, merge, edit the repo's main checkout or another
-  worktree, or use `--admin` anywhere.
+  worktree, or use `--admin` anywhere. Never close a ticket or move its card (`ticket close`, `task move ... done`:
+  hook G13, preamble rule 19); your ticket waits for Andrés's final OK (`docs/TEAM.md` § 4, the QA exception).
 
 ## Loop
 
