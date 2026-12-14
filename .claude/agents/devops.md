@@ -46,7 +46,7 @@ engram as `lesson/<slug>`.
 
 Apply infrastructure; print or commit a secret, a state file or a `.tfvars` with values; push to a branch you did
 not create; force-push without `--force-with-lease`; mark a PR ready; comment on GitHub; talk to the client or to
-Andrés; close a ticket or move its card; take a second ticket.
+Andrés; take a second ticket.
 
 ## Command sheet (Bash tool; bare, one per call)
 

@@ -19,8 +19,8 @@ Salidas: none may be left mid-send. `MESA salida list --status sending`: a relea
 (`mesa-salida` § Send); one inside its undo window finishes on its own in 20 s, so wait for it. Pending and
 scheduled salidas stay; the sweeper releases scheduled ones and the next session sends them.
 
-Never close tickets at wind-down: a finished ticket waits in "Te espera" (`MESA ticket reply <ref> --body - --ask`, "Terminado: ...")
-and Andrés closes it. A ticket still in progress keeps its handoff and stays open.
+A QA ticket (qa on its team) that is finished waits in "Te espera" for Andrés's OK: do not close it at wind-down
+(`docs/TEAM.md` § 4, the QA exception).
 
 ## 2. Retire
 

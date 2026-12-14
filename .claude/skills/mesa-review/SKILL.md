@@ -40,7 +40,7 @@ apply as written. Never edit or disable pr-monitor or pr-review.
   `items[].url`). If there is none, create one with `MESA task create --title "<repo>#<n> · <author>: <PR title>"
   --project <owner/repo> --source github --station todo`. Then run `MESA task dispatch <taskId> --kind review`. That
   gives a linked ticket and a `ticket.created` wake, which the lead routes like a card Andrés handed over: claim, move
-  the card to doing, spawn the reviewer. The card follows the ticket: waiting on READY and when the review is finished; it reaches done only when Andrés closes the ticket.
+  the card to doing, spawn the reviewer. The card goes to waiting on READY and to done when the ticket closes.
 - **Review pass** ("haz un review pass"): run `mesa-sweep` § 1, then one ticket and one reviewer per entering PR,
   at most 5 at a time in pr-monitor's order (tracked advance, moved, new, untracked advance; oldest first). The
   rest wait for a slot; say `+N en cola`.
@@ -118,10 +118,9 @@ github salidas that are already approved and in the 20 s undo window. You never 
 
 Then the final handoff and `DONE <ref> reviewer-<ref> <N fixed · M open · K new | approved | posted N>` to
 `team-lead`, and stop. Once Andrés's choice is executed (approved, or posted and waiting on the
-author), nothing depends on us: you post one note, `MESA ticket reply <ref> --body - --ask` ("Terminado: aprobada" or
-"Terminado: publiqué N hallazgos", one Spanish line without a sha (hook G12), even with `open` findings), so the ticket waits in "Te espera" and Andrés closes it
-(preamble rule 19: nobody else closes a ticket or moves its card to done). The next push from the author wakes the same ticket
-(closed or waiting) and brings a new reviewer (`mesa-sweep` gate) that boots from the stored findings and your state.
+author), nothing depends on us: the lead closes the ticket (Done), even with `open` findings. The next push reopens the
+same ticket and brings a new reviewer
+(`mesa-sweep` gate) that boots from the stored findings and your state.
 
 ## State
 
