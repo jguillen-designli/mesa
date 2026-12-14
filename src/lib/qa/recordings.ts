@@ -228,8 +228,8 @@ export const MAX_GROUPS = 50;
 /**
  * Every ticket's runs under the root (the Grabaciones page, t125): one group per ticket folder that holds at least one valid run, the
  * ticket with the newest run first, at most `limit` (MAX_GROUPS) of them. Each group is exactly listQaRuns(root, ref), so a symlinked
- * ticket folder, a plain file, a hidden or non-ref name and a run that listQaRuns refuses never show up. Only the newest run's name is
- * read for every folder; the runs themselves are read for the groups that are kept. Anything that goes wrong gives [].
+ * ticket folder, a plain file, a hidden or non-ref name and a run that listQaRuns refuses never show up. Only the newest real run folder's name is
+ * read for every folder (one that cannot be read is skipped); the runs themselves are read for the groups that are kept. Anything that goes wrong gives [].
  */
 export function listAllQaRuns(root: string | null | undefined, limit = MAX_GROUPS): QaGroup[] {
   try {
@@ -237,11 +237,17 @@ export function listAllQaRuns(root: string | null | undefined, limit = MAX_GROUP
     if (!rootReal) return [];
     const found: { ref: string; newest: string }[] = [];
     for (const ref of fs.readdirSync(rootReal)) {
-      const refDir = refDirOf(rootReal, ref);
-      if (!refDir) continue;
-      let newest = "";
-      for (const name of fs.readdirSync(refDir)) if (parseRun(name) && name > newest) newest = name;
-      if (newest) found.push({ ref, newest });
+      // Each folder on its own: one that cannot be read (permissions) or that the 7-day cleanup deletes mid-scan is skipped, never the page.
+      try {
+        const refDir = refDirOf(rootReal, ref);
+        if (!refDir) continue;
+        // Ranked by its newest name that is a real run folder (the check listQaRuns makes): a file or a symlink shaped like a run counts for nothing.
+        const names = fs.readdirSync(refDir).filter((n) => parseRun(n)).sort().reverse();
+        const newest = names.find((n) => runDirOf(rootReal, ref, n));
+        if (newest) found.push({ ref, newest });
+      } catch {
+        continue;
+      }
     }
     found.sort((a, b) => b.newest.localeCompare(a.newest) || a.ref.localeCompare(b.ref));
     const groups: QaGroup[] = [];

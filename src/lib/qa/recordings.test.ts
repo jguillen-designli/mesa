@@ -404,7 +404,7 @@ describe("listAllQaRuns (t125)", () => {
     expect(refsOf(listAllQaRuns(root, 2))).toEqual(["tnew", "tmid"]);
   });
 
-  it.fails("one unreadable ticket folder is skipped, the others still list", () => {
+  it("one unreadable ticket folder is skipped, the others still list", () => {
     mk("tgood1", A);
     mk("tgood2", B);
     const bad = path.dirname(mk("tbad", "20261214-1200-b61d37c"));
@@ -416,7 +416,7 @@ describe("listAllQaRuns (t125)", () => {
     }
   });
 
-  it.fails("a ticket folder that disappears between the two passes is skipped, the others still list", () => {
+  it("a ticket folder that disappears between the two passes is skipped, the others still list", () => {
     mk("tgood1", A);
     mk("tgood2", B);
     mk("tgone", "20261214-1200-b61d37c");
@@ -432,14 +432,14 @@ describe("listAllQaRuns (t125)", () => {
     }
   });
 
-  it.fails("a file named like a run does not rank its folder: the ticket with the newer real run keeps the slot", () => {
+  it("a file named like a run does not rank its folder: the ticket with the newer real run keeps the slot", () => {
     mk("treal", A);
     mk("tfake", OLD);
     fs.writeFileSync(path.join(root, "tfake", "20261214-2359-aaaaaaa"), "x");
     expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
   });
 
-  it.fails("a symlink named like a run does not rank its folder either", () => {
+  it("a symlink named like a run does not rank its folder either", () => {
     mk("treal", A);
     mk("tlinked", OLD);
     fs.mkdirSync(path.join(outside, "elsewhere"));
