@@ -262,7 +262,7 @@ function viaCli(s, dirs, { env, file }) {
   return cli(dirs, { env, envFile, run, stdout: (l) => out.push(l), stderr: (l) => out.push(l) }).then((code) => ({ code, calls, out }));
 }
 
-test("the CLI takes MESA_QA_RECORDINGS and MESA_FFMPEG from .env.local when the process env lacks them", { todo: "t124" }, async () => {
+test("the CLI takes MESA_QA_RECORDINGS and MESA_FFMPEG from .env.local when the process env lacks them", async () => {
   const s = setup();
   try {
     const r = await viaCli(s, [s.runDir], { env: { PATH: "" }, file: `# comment\nMESA_QA_RECORDINGS=${s.root}\nMESA_FFMPEG="${s.ffmpeg}"\nOTHER=1\n` });
@@ -275,7 +275,7 @@ test("the CLI takes MESA_QA_RECORDINGS and MESA_FFMPEG from .env.local when the 
   }
 });
 
-test("a value already in the process env wins over .env.local, an empty one too", { todo: "t124" }, async () => {
+test("a value already in the process env wins over .env.local, an empty one too", async () => {
   const s = setup();
   const other = tmp("mesa-qa-mp4-other-");
   try {
@@ -293,7 +293,7 @@ test("a value already in the process env wins over .env.local, an empty one too"
   }
 });
 
-test("a missing or unreadable .env.local changes nothing, and no value from the file is ever printed", { todo: "t124" }, async () => {
+test("a missing or unreadable .env.local changes nothing, and no value from the file is ever printed", async () => {
   const s = setup();
   try {
     const none = await viaCli(s, [s.runDir], { env: { PATH: "" } });

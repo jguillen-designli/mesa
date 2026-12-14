@@ -1,6 +1,6 @@
 // t124: `node scripts/qa-mp4.mjs <run dir>...` makes an .mp4 copy of each top-level .webm of a QA run, next to it, so the
 // recording plays and previews on any phone (Mesa's Ver / Descargar / Compartir prefers the .mp4 and falls back to the .webm).
-// The qa agent runs it once per run, right after recording; Mesa itself never runs ffmpeg, so its PATH does not matter.
+// The qa agent runs it once per run, right after recording (MESA_QA_RECORDINGS and MESA_FFMPEG come from the shell or from <repo>/.env.local); Mesa itself never runs ffmpeg, so its PATH does not matter.
 //
 // Exit codes: 0 done (or nothing to do), 1 a conversion failed (one line on stderr, no .part left behind), 2 ffmpeg not
 // found (nothing written), 3 a folder is not <MESA_QA_RECORDINGS>/<ticket ref>/<run>/ or the root is unset (nothing written).
@@ -9,7 +9,8 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** In order: MESA_FFMPEG, then these, then `ffmpeg` on PATH. A process started by pnpm may not have /opt/homebrew/bin on PATH. */
 export const FFMPEG_CANDIDATES = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"];
@@ -172,9 +173,24 @@ export async function main(argv, { env = process.env, exists = isExecutable, run
   return 0;
 }
 
-// Stub (t124, the test commit): the implementation comes in the next commit.
-export function cli() {
-  throw new Error("not implemented");
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * `env` with the variables of an env file (KEY=VALUE lines) added; a variable already in `env` wins, even an empty one. A
+ * qa agent's shell does not carry MESA_QA_RECORDINGS (it lives in <repo>/.env.local), the same file scripts/serve.mjs and
+ * scripts/tunnel.mjs read. A missing or unreadable file changes nothing; no value from it is ever printed.
+ */
+export function withEnvFile(env, file) {
+  try {
+    return { ...parseEnv(fs.readFileSync(file, "utf8")), ...env };
+  } catch {
+    return env;
+  }
+}
+
+/** main() as the command line runs it: the environment completed from <repo>/.env.local (both injectable). */
+export function cli(argv, { env = process.env, envFile = path.join(REPO, ".env.local"), ...deps } = {}) {
+  return main(argv, { ...deps, env: withEnvFile(env, envFile) });
 }
 
 const entry = (() => {
@@ -184,4 +200,4 @@ const entry = (() => {
     return "";
   }
 })();
-if (import.meta.url === entry) process.exitCode = await main(process.argv.slice(2));
+if (import.meta.url === entry) process.exitCode = await cli(process.argv.slice(2));
