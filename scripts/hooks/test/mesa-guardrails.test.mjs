@@ -512,6 +512,56 @@ test("G4: withdrawing a salida and closing a review card are the lead's; a teamm
   assert.equal(await rule(sh(mate(), "node G:/WorkSpace/designli/ops/bin/mesa review show rv_1")), null);
 });
 
+test("G13: nobody closes a ticket or moves its card to done, the lead included, Bash and PowerShell", async () => {
+  const closes = [
+    "node G:/WorkSpace/designli/ops/bin/mesa ticket close t120",
+    "node /Users/x/ops/bin/mesa ticket close t120",
+    "mesa.cmd ticket close t120",
+    "node G:/WorkSpace/designli/ops/bin/mesa task move ta_1 done",
+    "mesa task move ta_1 done",
+    'node G:/WorkSpace/designli/ops/bin/mesa task move "ta_1" done',
+  ];
+  for (const c of closes) {
+    for (const who of [lead, mate()]) {
+      const b = await sh(who, c);
+      assert.equal(b?.rule, "G13", c);
+      assert.match(b.reason, /rule 19: .* closes tickets, nobody else/);
+      assert.match(b.reason, /mesa ticket reply <ref> --body - --ask/);
+      assert.match(b.reason, /Terminado:/);
+      assert.equal(await rule(run(who, "PowerShell", { command: c })), "G13", c);
+    }
+  }
+  // the sandbox board is covered too (live and sandbox)
+  assert.equal(await rule(check({ ...lead, tool_name: "Bash", tool_input: { command: closes[0] } }, { fetchImpl: unreachable, sandbox: true })), "G13");
+  assert.equal(await rule(check({ ...lead, tool_name: "Bash", tool_input: { command: closes[0] } }, { fetchImpl: unreachable, sandbox: false })), "G13");
+});
+
+test("G13: the phrase inside a quoted or heredoc reply body, other stations and the lead's review close pass", async () => {
+  const mesa = "node G:/WorkSpace/designli/ops/bin/mesa";
+  const passes = [
+    `${mesa} ticket reply t120 --body "Terminado: never run mesa ticket close" --ask`,
+    `${mesa} ticket reply t120 --body 'do not mesa task move ta_1 done' --ask`,
+    `${mesa} ticket reply t120 --body - --ask <<'EOF'\nTerminado: nobody runs mesa ticket close or mesa task move ta_1 done.\nEOF`,
+    `${mesa} handoff t120 --agent dev-t120 --status done --body - <<'EOF'\nnever mesa ticket close\nEOF`,
+    `${mesa} task move ta_1 waiting`,
+    `${mesa} task move ta_1 doing`,
+    `${mesa} ticket show t120`,
+    `${mesa} ticket reopen t120 --reason "again"`,
+    `git grep -n "ticket close|task move .* done" -- docs`,
+  ];
+  for (const c of passes) {
+    assert.equal(await rule(sh(lead, c)), null, c);
+    assert.equal(await rule(sh(mate(), c)), null, c);
+  }
+  assert.equal(await rule(run(lead, "PowerShell", { command: `${mesa} ticket reply t120 --body @'\nTerminado: never mesa ticket close\n'@ --ask` })), null);
+  // the lead's own review-card close is unaffected (G4 still blocks a teammate)
+  const review = `${mesa} review close rv_1 --reason "stale card"`;
+  assert.equal(await rule(sh(lead, review)), null);
+  assert.equal(await rule(sh(mate(), review)), "G4");
+  // a close after a heredoc is still a close
+  assert.equal(await rule(sh(lead, `${mesa} handoff t1 --body - <<'EOF'\nhi\nEOF\n${mesa} ticket close t1`)), "G13");
+});
+
 // ---------- G11: sandbox (MESA_ENV=sandbox) ----------
 
 const sbx = (base, tool_name, tool_input, fetchImpl = unreachable) => check({ ...base, tool_name, tool_input }, { fetchImpl, sandbox: true });

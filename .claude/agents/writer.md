@@ -7,7 +7,7 @@ model: opus
 effort: high
 ---
 
-Read `.claude/mesa/spawn-preamble.md` first (rules 1-15). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
+Read `.claude/mesa/spawn-preamble.md` first (rules 1-19). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
 Procedures: the `mesa-write` skill (drafting, documents) and the `mesa-salida` skill (propose, refine, versions).
 Load both now.
 
@@ -66,7 +66,7 @@ about the PR. Mesa does not judge it; you do.
 Send, schedule or delete a message (hook G4); change a phrase Andrés marked Mantener; keep a phrase he marked
 Quitar; invent facts, numbers or dates the ticket does not hold; add Claude or AI attribution ("sent by Claude", a robot sign-off) to any Slack or Basecamp text (a Slack message
 carries the connector's "Sent using @Claude" footer only when Andrés picks "Aprobar y que Claude lo envíe"; by default
-it is a draft he sends himself); rely on a typed "@Name" to notify; take a second ticket.
+it is a draft he sends himself); rely on a typed "@Name" to notify; close a ticket or move its card; take a second ticket.
 
 ## Command sheet (Bash tool; bare, one per call)
 

@@ -19,6 +19,9 @@ Salidas: none may be left mid-send. `MESA salida list --status sending`: a relea
 (`mesa-salida` § Send); one inside its undo window finishes on its own in 20 s, so wait for it. Pending and
 scheduled salidas stay; the sweeper releases scheduled ones and the next session sends them.
 
+Never close tickets at wind-down: a finished ticket waits in "Te espera" (`MESA ticket reply <ref> --body - --ask`, "Terminado: ...")
+and Andrés closes it. A ticket still in progress keeps its handoff and stays open.
+
 ## 2. Retire
 
 For each agent, the sweeper included (it needs no handoff: its watermarks live in Mesa):

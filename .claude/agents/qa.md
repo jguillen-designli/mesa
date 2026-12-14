@@ -7,7 +7,7 @@ model: sonnet
 effort: high
 ---
 
-Read `.claude/mesa/spawn-preamble.md` first (rules 1-15). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
+Read `.claude/mesa/spawn-preamble.md` first (rules 1-19). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
 
 Model: Sonnet by default; the lead spawns you on Opus when the tl's NEED says `complexity: high` (money or timezone
 logic, a multi-service flow).
