@@ -1,7 +1,10 @@
-// QA recordings on this Mac (t123, mp4 t124). Server only. A QA run lives in MESA_QA_RECORDINGS/<ticket ref>/<run>/ (index.html,
+// QA recordings on this Mac (t123, mp4 t124, hardened t126). Server only. A QA run lives in MESA_QA_RECORDINGS/<ticket ref>/<run>/ (index.html,
 // one .webm and its .mp4 copy, scenarios.json, Playwright's .last-run.json); Mesa finds them by scanning that folder, nothing is registered.
-// Every path is resolved to its real path and must sit exactly where the name says it does: <root>/<ref>/<run>/<file>.
-// A symlink or a `..` that leaves that place is not listed and not served. Nothing here throws.
+// Every path is resolved to its real path and must sit exactly where the name says it does: <root>/<ref>/<run>/<file>. A symlink or a
+// `..` that leaves that place is not listed and not served. The name check is only the first half: a file is then OPENED once (O_NOFOLLOW |
+// O_NONBLOCK) and judged on the open descriptor: a regular file with exactly one name (nlink 1, so a hard link, from either name, is
+// refused), still reachable under that name as the same dev/ino, in a run folder that still resolves to itself. The listing and the JSON
+// reads use the same rule, and the route streams from that same descriptor. Nothing here throws.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -43,19 +46,62 @@ function realDir(p: string): string | null {
 }
 
 /**
- * A regular file directly inside `dir` (already a real path), by its own name: the real path and size, or null when it is
- * missing, is a symlink (even one that points at another file of the same folder, which would serve index.html as a video)
- * or resolves anywhere else.
+ * Read-only, never through a symlink at the last component, and never blocking on a FIFO or a device (the descriptor is judged after the
+ * open). null when the platform lacks O_NOFOLLOW or O_NONBLOCK: a file is then refused, never opened without them (a FIFO opened
+ * without O_NONBLOCK would freeze the event loop). `constants` is injectable for the test.
  */
-function childFile(dir: string, name: string): { path: string; size: number } | null {
+export function openFlags(constants: Record<string, number | undefined> = fs.constants): number | null {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
+  return typeof O_RDONLY === "number" && typeof O_NOFOLLOW === "number" && typeof O_NONBLOCK === "number" ? O_RDONLY | O_NOFOLLOW | O_NONBLOCK : null;
+}
+const OPEN_FLAGS = openFlags();
+
+/**
+ * A file directly inside `dir` (already a real path), by its own name, opened once: the open descriptor and its size from fstat, or null
+ * when it is missing, is a symlink (even one that points at another file of the same folder, which would serve index.html as a video),
+ * is not a regular file (a FIFO), has another name (nlink !== 1, a hard link such as outside/secret.mp4 linked into the run, or the
+ * run's own index.html linked as a video: both names are refused), is no longer the file the name points at (dev/ino of the descriptor
+ * and of lstat(name) differ: swapped after the open) or sits in a run folder that no longer resolves to itself. On every refusal the
+ * descriptor is closed; on success the caller owns it.
+ */
+function openChild(dir: string, name: string): { fd: number; path: string; size: number } | null {
+  if (OPEN_FLAGS === null) return null;
+  let fd: number | null = null;
   try {
     const full = path.join(dir, name);
-    const st = fs.lstatSync(full);
-    if (!st.isFile() || fs.realpathSync(full) !== full) return null;
-    return { path: full, size: st.size };
+    fd = fs.openSync(full, OPEN_FLAGS);
+    const st = fs.fstatSync(fd);
+    if (st.isFile() && st.nlink === 1) {
+      const named = fs.lstatSync(full);
+      if (named.isFile() && named.dev === st.dev && named.ino === st.ino && fs.realpathSync(dir) === dir) {
+        const opened = { fd, path: full, size: st.size };
+        fd = null;
+        return opened;
+      }
+    }
   } catch {
-    return null;
+    // fall through: any failure is a refusal
   }
+  if (fd !== null) {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // nothing left to do
+    }
+  }
+  return null;
+}
+
+/** openChild for callers that only need to know the file is servable: the real path and size, the descriptor already closed. */
+function childFile(dir: string, name: string): { path: string; size: number } | null {
+  const f = openChild(dir, name);
+  if (!f) return null;
+  try {
+    fs.closeSync(f.fd);
+  } catch {
+    // the file was judged; a failing close changes nothing
+  }
+  return { path: f.path, size: f.size };
 }
 
 function parseRun(run: string): { date: string; sha: string; tag: string | null } | null {
@@ -108,13 +154,21 @@ function videosOf(dir: string) {
 
 const brief = (f: { name: string; size: number } | null) => (f ? { name: f.name, size: f.size } : null);
 
+/** A top-level json of the run, read through the same descriptor rule as the videos (a swap between check and read cannot redirect it). */
 function readJson(dir: string, name: string): unknown {
-  const f = childFile(dir, name);
-  if (!f || f.size > MAX_JSON_BYTES) return undefined;
+  const f = openChild(dir, name);
+  if (!f) return undefined;
   try {
-    return JSON.parse(fs.readFileSync(f.path, "utf8"));
+    if (f.size > MAX_JSON_BYTES) return undefined;
+    return JSON.parse(fs.readFileSync(f.fd, "utf8"));
   } catch {
     return undefined;
+  } finally {
+    try {
+      fs.closeSync(f.fd);
+    } catch {
+      // nothing left to do
+    }
   }
 }
 
@@ -176,17 +230,36 @@ export function listQaRuns(root: string | null | undefined, ref: string): QaRun[
   }
 }
 
-/** A file of the run the route may serve: the real path, its size and its content type; null for anything else. */
-export function resolveRunFile(root: string | null | undefined, ref: string, run: string, file: string): { path: string; size: number; type: string } | null {
+/** A run file opened for serving (t126): the open descriptor (the caller closes it, or hands it to a stream), its path, its size from fstat and its type. */
+export type OpenedRunFile = { fd: number; path: string; size: number; type: string };
+
+/**
+ * The file route's one open: a file of the run, by its exact on-disk name, opened once and checked on the descriptor (openChild), or null
+ * for anything else. The caller owns the descriptor and must close it or hand it to a stream; the size, the range and the bytes all
+ * come from this descriptor, never from the path again.
+ */
+export function openRunFile(root: string | null | undefined, ref: string, run: string, file: string): OpenedRunFile | null {
   try {
     if (!FILE_RE.test(file)) return null;
     const dir = runDirOf(root, ref, run);
     // The exact on-disk name only: on a case-insensitive disk (APFS) "Index.html" would open index.html under another name.
-    const f = dir && fs.readdirSync(dir).includes(file) ? childFile(dir, file) : null;
+    const f = dir && fs.readdirSync(dir).includes(file) ? openChild(dir, file) : null;
     return f ? { ...f, type: TYPES[file.slice(file.lastIndexOf(".") + 1)]! } : null;
   } catch {
     return null;
   }
+}
+
+/** A file of the run the route may serve, without keeping it open: the real path, its size and its content type; null for anything else. */
+export function resolveRunFile(root: string | null | undefined, ref: string, run: string, file: string): { path: string; size: number; type: string } | null {
+  const f = openRunFile(root, ref, run, file);
+  if (!f) return null;
+  try {
+    fs.closeSync(f.fd);
+  } catch {
+    // the file was judged; a failing close changes nothing
+  }
+  return { path: f.path, size: f.size, type: f.type };
 }
 
 /** What "Ver en Finder" shows: the run's video (the mp4 when there is one) selected in its folder, or the run folder when it has no video. */
