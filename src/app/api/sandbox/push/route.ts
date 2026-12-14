@@ -6,8 +6,8 @@ import { isSandbox } from "@/lib/env";
 /**
  * POST /api/sandbox/push { ref, sha? } -> { ticket, repo, pr, reopened, oldHead, newHead }
  * Sandbox only (409 `not_sandbox` in live): records a new head, random when `sha` is omitted, for the PR of the
- * review on that ticket and runs reviews.noteHead, the same function the GitHub poll uses, so a closed ticket
- * reopens exactly as a real push would reopen it.
+ * review on that ticket and runs reviews.noteHead, the same function the GitHub poll uses, so a closed ticket or one
+ * waiting in Te espera (t120) is woken exactly as a real push would wake it.
  */
 export const POST = route(async (req, r) => {
   const gate = gateSandboxOnly(isSandbox(), "a simulated push");

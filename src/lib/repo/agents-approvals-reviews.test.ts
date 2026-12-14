@@ -299,8 +299,8 @@ describe("a closed review ticket reopens on a new PR head", () => {
     expect(wakes()).toEqual([]);
   });
 
-  it("an open ticket is untouched and the head is not recorded", () => {
-    for (const to of ["waiting_claude", "waiting_andres", "working"] as const) {
+  it("an open ticket is untouched and the head is not recorded (a ticket left in Te espera is watched: review-push-te-espera.test.ts)", () => {
+    for (const to of ["waiting_claude", "working"] as const) {
       r.db.prepare("UPDATE tickets SET status = ? WHERE ref = ?").run(to, ref);
       expect(r.reviews.noteHead(PR.repo, PR.pr, "bbb222", {}, at(1000)).reopened).toBe(false);
       expect(r.tickets.get(ref).status).toBe(to);

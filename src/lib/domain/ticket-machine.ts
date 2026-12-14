@@ -24,6 +24,7 @@ export type TicketEvent =
   | { type: "claim" } // a session takes the ticket and starts work
   | { type: "pause"; kind: PauseKind } // blocked on something else (paused) or going on with nobody active (ongoing)
   | { type: "resume"; by: ResumeBy } // paused/ongoing ends: Claude -> working (no wake); Andrés, the dependency closing or the date reached -> waiting_claude + ticket.resumed
+  | { type: "review_push" } // a new PR head from its author on a review ticket (t120): closed or "Te espera" -> waiting_claude + ticket.reopened
   | { type: "close"; by: "andres" | "claude" }
   | { type: "reopen"; by?: "andres" | "claude" }; // by defaults to Andrés (the UI); Claude's reopen is not his interaction
 
@@ -49,7 +50,7 @@ export function transitionTicket(status: TicketStatus, ev: TicketEvent): TicketT
   // included, never an error) and it never wakes: the press's own wake already reached the owner.
   if (ev.type === "andres_acted") return { ok: true, status: status === "waiting_andres" ? "waiting_claude" : status };
 
-  if (status === "closed" && ev.type !== "reopen") return fail("ticket is closed; reopen it first");
+  if (status === "closed" && ev.type !== "reopen" && ev.type !== "review_push") return fail("ticket is closed; reopen it first");
 
   switch (ev.type) {
     case "andres_reply":
@@ -99,6 +100,12 @@ export function transitionTicket(status: TicketStatus, ev: TicketEvent): TicketT
 
     case "reopen":
       if (status !== "closed") return fail("ticket is not closed");
+      return { ok: true, status: "waiting_claude", wake: "ticket.reopened" };
+
+    case "review_push":
+      // Finished work waits in Te espera and nobody closes it (t120), so a push must wake that ticket too. Any other status
+      // already has the owner's attention (working, waiting_claude) or is parked on purpose (paused, ongoing).
+      if (status !== "closed" && status !== "waiting_andres") return fail("ticket is not closed or waiting for Andrés");
       return { ok: true, status: "waiting_claude", wake: "ticket.reopened" };
   }
 }

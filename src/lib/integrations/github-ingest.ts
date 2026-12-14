@@ -311,14 +311,14 @@ async function headPusher(gh: GhRunner, repo: string, sha: string, fallback: str
 }
 
 /**
- * A PR whose review ticket was closed gets a new head: the same ticket reopens (reviews.noteHead, the function the
- * sandbox push also calls). A review Andrés approved is no longer in the review-requested search, so each recently
- * closed one is read directly: one GET per review per sync. Pushes by Andrés himself or by bots do not reopen.
+ * A PR whose review ticket was closed, or finished and left in Te espera (t120), gets a new head: the same ticket goes
+ * back to Claude (reviews.noteHead, the function the sandbox push also calls). A review Andrés approved is no longer in
+ * the review-requested search, so each recently finished one is read directly: one GET per review per sync. Pushes by Andrés himself or by bots do not reopen.
  * A rate limit stops the pass; any other failure skips that PR until the next sync. The reopen wake is the live signal.
  */
 export async function syncReviewHeads(r: Repos, gh: GhRunner, login: string, now = new Date()): Promise<HeadSyncResult> {
   const out: HeadSyncResult = { checked: 0, reopened: 0, ignored: 0 };
-  for (const w of r.reviews.watchedClosed(now)) {
+  for (const w of r.reviews.watched(now)) {
     try {
       const pr = JSON.parse((await ghApi(gh, `repos/${w.repo}/pulls/${w.pr}`)).body) as { state?: string; head?: { sha?: string }; user?: { login?: string } | null };
       const head = pr.head?.sha;
