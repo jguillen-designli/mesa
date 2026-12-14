@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listAllQaRuns, listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
 
 let root: string;
@@ -402,5 +402,48 @@ describe("listAllQaRuns (t125)", () => {
     mk("tnew", B);
     mk("tmid", A);
     expect(refsOf(listAllQaRuns(root, 2))).toEqual(["tnew", "tmid"]);
+  });
+
+  it.fails("one unreadable ticket folder is skipped, the others still list", () => {
+    mk("tgood1", A);
+    mk("tgood2", B);
+    const bad = path.dirname(mk("tbad", "20261214-1200-b61d37c"));
+    fs.chmodSync(bad, 0o000);
+    try {
+      expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+    } finally {
+      fs.chmodSync(bad, 0o755);
+    }
+  });
+
+  it.fails("a ticket folder that disappears between the two passes is skipped, the others still list", () => {
+    mk("tgood1", A);
+    mk("tgood2", B);
+    mk("tgone", "20261214-1200-b61d37c");
+    const real = fs.readdirSync;
+    const spy = vi.spyOn(fs, "readdirSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      if (String(p).endsWith(`${path.sep}tgone`)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      return (real as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readdirSync);
+    try {
+      expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.fails("a file named like a run does not rank its folder: the ticket with the newer real run keeps the slot", () => {
+    mk("treal", A);
+    mk("tfake", OLD);
+    fs.writeFileSync(path.join(root, "tfake", "20261214-2359-aaaaaaa"), "x");
+    expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
+  });
+
+  it.fails("a symlink named like a run does not rank its folder either", () => {
+    mk("treal", A);
+    mk("tlinked", OLD);
+    fs.mkdirSync(path.join(outside, "elsewhere"));
+    fs.symlinkSync(path.join(outside, "elsewhere"), path.join(root, "tlinked", "20261214-2358-bbbbbbb"));
+    expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
   });
 });
