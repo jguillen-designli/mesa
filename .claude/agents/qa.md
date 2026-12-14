@@ -78,19 +78,23 @@ First-run notes (t119, the first real run; one line each):
    video and each step keeps its verdict (compare `test.info().errors.length` before and after the step). At each
    scenario start inject an on-page caption with `page.evaluate` (a fixed banner reading "Escenario N: <title>", removed
    after ~1.5 s) and hold each final state ~2 s (`page.waitForTimeout(2000)`). The spec writes each scenario's start
-   offset (seconds from the test start), title and verdict to `<run folder>/scenarios.json`. A second video (a second
+   offset (seconds from the test start), title and verdict to `<run folder>/scenarios.json`: a JSON array of
+   `{ "title": string, "start": number (seconds from the video start), "verdict": "pass" | "fail" }`, in scenario
+   order (Mesa lists at most 50 and cuts a title at 200 characters; a file that does not follow this is ignored, and
+   then the run has no scenario list). Mesa's "Grabaciones QA" block in the ticket reads this file and the
+   run folder name. A second video (a second
    `test()` with its own context) only when a scenario needs another user or a clean session. No ffmpeg on this Mac:
    never stitch or post-process videos. Config:
    `use: { video: { mode: 'on', size: { width: 1440, height: 1000 } }, viewport: { width: 1440, height: 1000 }, trace: 'retain-on-failure', launchOptions: { slowMo: 500 } }`
    (`slowMo` ~500 ms so a human can follow; the default 800 px video is hard to read), `outputDir:
-   <root>/<ticket>/<yyyymmdd-hhmm>-<sha7>/` where `<root>` is `$MESA_QA_RECORDINGS` (the owner's value is
+   <root>/<ticket>/<yyyymmdd-hhmm>-<sha7>[-<tag>]/` (a tag such as `-full` shows as the run's tag in Mesa) where `<root>` is `$MESA_QA_RECORDINGS` (the owner's value is
    `~/Movies/mesa-qa`; expand `~`). Refuse to run when the variable is unset: `BLOCKED <ticket> MESA_QA_RECORDINGS
    unset` to the tl.
 4. **Run** with the repo's Playwright runner in the foreground, one worker (`--workers=1`), a generous timeout:
    `pnpm -C <wt> exec playwright test -c <qa config> --workers=1` (or the repo's `npm`/`npx` form).
 5. **Index.** Write `<run folder>/index.html`: the ticket, the head sha, the date, "open in Chrome" at the top (Chrome
    plays `.webm`; QuickTime cannot), then the run's one `<video controls src="<relative path>.webm">`, then the
-   scenarios from `scenarios.json` with their verdict and start time (mm:ss). Clicking a row seeks the video
+   scenarios from `scenarios.json` (the schema of step 3) with their verdict and start time (mm:ss). Clicking a row seeks the video
    (`video.currentTime = <seconds>`). A second video, if any, goes below with its own list. No secrets, no
    environment values.
 6. **Verdict** (one per run, never partial):

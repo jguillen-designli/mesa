@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { QaRun } from "@/lib/domain/qa";
 import { openDb } from "@/lib/db/sqlite";
 import { createRepos, type Repos } from "@/lib/repo";
-import { loadTickets, selectionOrder, threadData } from "./read";
+import { loadTickets, selectionOrder, threadData, type ThreadData } from "./read";
 
 let r: Repos;
 const T0 = new Date("2026-11-03T10:00:00.000Z");
@@ -232,5 +236,42 @@ describe("threadData related (Relacionado)", () => {
     r.tickets.transition(old.ref, { type: "close", by: "claude" }, undefined, new Date("2026-10-01T11:00:00Z"));
     const t = r.tickets.create({ direction: "claude_asks", title: "PR", body: PR, ownerSession: "lead" }, at(2000));
     expect(threadData(r, t.ref, now).related.some((x) => x.label === `@${old.ref}`)).toBe(false);
+  });
+});
+
+// t123: "Grabaciones QA". threadData scans MESA_QA_RECORDINGS/<ticket ref>/ and carries the runs.
+describe("threadData qaRuns (Grabaciones QA)", () => {
+  const RUN = "20261214-1009-b61d37c-full";
+  const qaRunsOf = (d: ThreadData) => (d as unknown as { qaRuns: QaRun[] }).qaRuns;
+  let rec: string;
+  beforeEach(() => {
+    rec = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mesa-qa-thread-")));
+    vi.stubEnv("MESA_QA_RECORDINGS", rec);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(rec, { recursive: true, force: true });
+  });
+  const ticket = (title: string) => r.tickets.create({ direction: "andres_asks", title, body: title, ownerSession: "lead" }, at(1000));
+
+  it("lists the runs of this ticket's own folder, newest first", () => {
+    const t = ticket("QA");
+    const other = ticket("Otro");
+    for (const run of [RUN, "20261214-1003-c8d1483-full"]) fs.mkdirSync(path.join(rec, t.ref, run), { recursive: true });
+    fs.writeFileSync(path.join(rec, t.ref, RUN, "walk.webm"), "0123");
+    fs.mkdirSync(path.join(rec, other.ref, "20261201-0800-aaaaaaa"), { recursive: true });
+    const runs = qaRunsOf(threadData(r, t.ref, now));
+    expect(runs.map((x) => x.run)).toEqual([RUN, "20261214-1003-c8d1483-full"]);
+    expect(runs[0]).toMatchObject({ sha: "b61d37c", tag: "full", video: { name: "walk.webm", size: 4 } });
+    expect(qaRunsOf(threadData(r, other.id, now)).map((x) => x.run)).toEqual(["20261201-0800-aaaaaaa"]);
+  });
+
+  it("is an empty list, never an error, when the variable is unset, the folder is missing or the ticket has no runs", () => {
+    const t = ticket("QA");
+    expect(qaRunsOf(threadData(r, t.ref, now))).toEqual([]);
+    vi.stubEnv("MESA_QA_RECORDINGS", "");
+    expect(qaRunsOf(threadData(r, t.ref, now))).toEqual([]);
+    vi.stubEnv("MESA_QA_RECORDINGS", path.join(rec, "nope"));
+    expect(qaRunsOf(threadData(r, t.ref, now))).toEqual([]);
   });
 });

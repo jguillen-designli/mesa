@@ -4,6 +4,8 @@ import { isSimulated } from "@/lib/domain/sandbox";
 import { isAutoReason, returnsLabel } from "@/lib/domain/reminders";
 import { needLine, needRank, type TicketNeed } from "@/lib/domain/ticket-needs";
 import { related, type RelItem, type RelTicket, type Related } from "@/lib/domain/related";
+import type { QaRun } from "@/lib/domain/qa";
+import { listQaRuns, qaRoot } from "@/lib/qa/recordings";
 import { loadTicketNeeds } from "./needs";
 import type { Approval, Brief, Handoff, Item, PdfDocument, PlannedAction, Review, Salida, TeamAgent, Ticket, TicketDetail } from "@/lib/domain/types";
 
@@ -33,6 +35,8 @@ export interface ThreadData {
   reviews: Review[];
   item: Pick<Item, "id" | "source" | "title" | "excerpt" | "url" | "project" | "meta"> | null;
   salidas: (Pick<Salida, "id" | "status" | "source" | "title"> & { simulated?: boolean })[];
+  /** "Grabaciones QA" (t123): this ticket's runs under MESA_QA_RECORDINGS, newest first. Empty: no block. */
+  qaRuns: QaRun[];
   refTitles: Record<string, string>;
   /** Refs of every ticket that exists: only these become links in the thread text. */
   knownRefs: string[];
@@ -198,6 +202,7 @@ export function threadData(r: Repos, idOrRef: string, now = new Date()): ThreadD
       .list()
       .filter((s) => s.ticketId === ticket.id)
       .map((s) => ({ id: s.id, status: s.status, source: s.source, title: s.title, simulated: isSimulated(s) })),
+    qaRuns: listQaRuns(qaRoot(), ticket.ref),
     refTitles,
     knownRefs: r.tickets.list().map((t) => t.ref),
     related: relatedFor(r, ticket, item, now),

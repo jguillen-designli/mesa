@@ -146,6 +146,21 @@ describe("decideAccess", () => {
     expect(await decide(withJwt(), env, "/api/salidas/sa_1/files/0", TOKEN)).toEqual({ allow: true, reason: "token" });
   });
 
+  it("QA recordings (t123): the file route and Ver en Finder only answer to the PC itself, even with the JWT and the token", async () => {
+    const file = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/t119-full-walkthrough.webm";
+    const index = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/index.html";
+    const reveal = "/api/tickets/t119/qa/20261214-1009-b61d37c-full/reveal";
+    for (const p of [file, `${file}/`, index, reveal, `${reveal}/`]) {
+      expect(await decide(withJwt(), env, p, TOKEN), p).toMatchObject({ allow: false, status: 403, why: "local_only" });
+      expect(await decide({ host: "localhost:8790" }, env, p), p).toEqual({ allow: true, reason: "local" });
+    }
+    // a request that carries forwarding headers is not local even with a loopback Host
+    expect(await decide({ ...withJwt(), host: "127.0.0.1:8790" }, env, reveal, TOKEN)).toMatchObject({ allow: false, status: 403, why: "local_only" });
+    // the rest of a ticket's API is still reachable from the paired phone
+    expect(await decide(withJwt(), env, "/api/tickets/t119", TOKEN)).toEqual({ allow: true, reason: "token" });
+    expect(await decide(withJwt(), env, "/api/tickets/t119/messages", TOKEN)).toEqual({ allow: true, reason: "token" });
+  });
+
   it("?token= is not a credential", async () => {
     // The guard never reads the query: a URL with the token and no cookie/header is refused.
     expect(await decide(withJwt(), env, "/")).toMatchObject({ allow: false, status: 401 });

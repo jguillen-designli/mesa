@@ -767,6 +767,116 @@
   gap: 6px;
   margin-top: 14px;
 }
+/* "Grabaciones QA" (t123): the ticket's QA runs, after the salidas and before the status line */
+.tk-qa {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+.tk-qa-run {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  background: var(--raise);
+  padding: 10px 12px;
+}
+.tk-qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  font-size: 13px;
+}
+.tk-qa-head time {
+  font-weight: 700;
+}
+.tk-qa-head code {
+  font: 12.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--ink2);
+}
+.tk-qa-v {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: var(--r-tag);
+  padding: 2px 8px;
+  border: 1px solid var(--edge);
+  color: var(--ink2);
+}
+.tk-qa-v.pass {
+  background: var(--keep-tint);
+  border-color: var(--keep-ink);
+  color: var(--keep-ink);
+}
+.tk-qa-v.fail {
+  background: var(--drop-tint);
+  border-color: var(--drop-ink);
+  color: var(--drop-ink);
+}
+.tk-qa-none {
+  color: var(--mute);
+}
+.tk-qa-acts {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 8px;
+}
+.tk-qa-acts a.btn {
+  text-decoration: none;
+}
+.tk-qa-sc {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.tk-qa-sc li > a,
+.tk-qa-sc li > div {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 6px;
+  border-radius: var(--r-tag);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tk-qa-sc li > a:hover {
+  background: var(--deep);
+}
+.tk-qa-sc li > a:focus-visible {
+  outline: 2px solid var(--ink);
+}
+.tk-qa-sc time {
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.tk-qa-sc b {
+  font-size: 12px;
+  color: var(--ink2);
+}
+.tk-qa-sc b.pass {
+  color: var(--keep-ink);
+}
+.tk-qa-sc b.fail {
+  color: var(--drop-ink);
+}
+.tk-qa-old {
+  display: grid;
+  gap: 8px;
+}
+.tk-qa-old summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink2);
+  padding: 4px 0;
+  margin-bottom: 8px;
+}
+.tk-qa-note {
+  font-size: 12.5px;
+  color: var(--mute);
+}
 .tk-pane .meta {
   font-size: 12px;
   color: var(--mute);

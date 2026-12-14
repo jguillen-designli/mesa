@@ -20,6 +20,8 @@ const refsOf = (s: ComposerState, extra: { refType: "url" | "ticket" | "item"; t
 ];
 
 export const ticketApi = {
+  /** "Ver en Finder" on a QA run (t123): Finder opens on this Mac with the run's video selected. Local requests only. */
+  revealQaRun: (id: string, run: string) => call<{ opened: string }>(`${T(id)}/qa/${encodeURIComponent(run)}/reveal`, { body: {} }),
   /**
    * Andrés answers (wakes the owner with ticket.answered): his words plus the answers to any open card questions, in
    * one message. Files attach to the new message.
