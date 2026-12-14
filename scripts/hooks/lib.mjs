@@ -14,7 +14,7 @@ export const mesaCli = (env = process.env) => `node ${mesaRepo(env)}/bin/mesa`;
 export const ownerName = (env = process.env) => env.MESA_OWNER_NAME?.trim() || "Andrés";
 
 // Agent names: <role>-<ticketRef>[-k], e.g. reviewer-t12, reviewer-t12-2, tl-t14. Never reused.
-export const ROLES = ["tl", "reviewer", "dev", "devops", "researcher", "writer"];
+export const ROLES = ["tl", "reviewer", "dev", "devops", "qa", "researcher", "writer"];
 export const NAME_RE = new RegExp(`^(${ROLES.join("|")})-(t\\d+)(?:-(\\d+))?$`);
 
 // Sandbox (docs/SANDBOX.md): MESA_ENV=sandbox from the settings env, or `--env sandbox` on the hook command, which

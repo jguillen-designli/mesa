@@ -29,8 +29,31 @@ you continue its branch.
    and at most 4 workers. Never the full suite: CI runs it.
 3. Commit (rule 10), push, `gh pr create --draft` with each criterion mapped to its `file:line`. No AI attribution.
 4. `READY <ticket> PR <url> at <sha>` to the tl.
-5. A `FAIL` gets ONE push closing every item, then `READY <ticket> at <sha>`.
+5. A `FAIL` (from the reviewer or from qa, same handling) gets ONE push closing every item, then
+   `READY <ticket> at <sha>`.
 6. On the tl's `PASS` or `DONE`: final handoff, `DONE <ticket> dev-<ticket> PR <url>` to the tl, stop.
+
+## Tests first (Traction Lab tickets; a hard rule)
+
+When the brief carries Given/When/Then scenarios (ticket type Traction Lab, `docs/TEAM.md` § 4), the new tests come
+before the code, in two commits on the PR branch. The tl checks the order from the PR's commits and qa re-runs both
+shas; a PR whose history does not show it goes back.
+
+1. **Commit 1 `test(scope): <what the scenarios cover>`** adds only the new tests (one per scenario, named with the
+   scenario number), each marked expected-to-fail: jest/vitest `it.failing(...)`, Playwright `test.fail()`. Add
+   throw-only stubs (`throw new Error("not implemented")`) only where a test cannot compile without them. Run the
+   new tests: they must be reported as expected failures and the run must exit 0 (an unexpected pass means the test
+   proves nothing: fix the test). This is the red sha; note it in the PR body.
+2. **Commit 2 `feat|fix(scope): <subject>`** implements the change, replaces the stubs and removes every mark. Run the
+   same tests: all pass, none marked. This is the head.
+3. A `FAIL` round adds fix commits after commit 2, never a rewrite of the two (no force push), and the tests stay
+   unmarked.
+
+Branch names follow the repo's own `validate-branch-name` rule, read it before creating the branch (Daedalus
+frontend: bare `DAED-123-slug`; template v2: `feat/KEY-123-slug`; elsewhere `<type>/<slug>`). The repo's git hooks
+(lint-staged, tsc, `npm test` on commit, build on push) run in the foreground with a long timeout (`timeout` up to
+600000 ms): wait for them, never `--no-verify`, never skip them by a background run. One push per round: commit 1 and
+commit 2 go up together for the first push (the red sha is the first commit), later rounds push once.
 
 ## Before you stop
 

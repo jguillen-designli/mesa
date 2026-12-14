@@ -73,6 +73,17 @@ test("the name resolves from the spawn prompt as a last resort", async () => {
   assert.match(r.reason, /researcher-t8/);
 });
 
+test("qa-<ref> is a known role: H1 asks for its handoff, H2 checks a DONE", async () => {
+  const { input } = fakeAgent({ name: "qa-t117" });
+  const none = await check(input, { fetchImpl: handoffs([]), now });
+  assert.match(none.reason, /H1/);
+  assert.match(none.reason, /mesa handoff t117 --agent qa-t117 --status paused/);
+  const done = fakeAgent({ name: "qa-t117", lines: [sent("DONE t117 qa-t117 PASS run 20261214-1000-abc1234")] });
+  const paused = await check(done.input, { fetchImpl: handoffs([{ ticketRef: "t117", status: "paused", createdAt: "2026-11-03T19:58:00Z" }]), now });
+  assert.match(paused.reason, /H2.*status paused/);
+  assert.equal(await check(done.input, { fetchImpl: handoffs([{ ticketRef: "t117", status: "done", createdAt: "2026-11-03T19:55:00Z" }]), now }), null);
+});
+
 test("the sweeper has no ticket and is never asked for a handoff", async () => {
   const { input } = fakeAgent({ name: "sweeper-3" });
   assert.equal(await check(input, { fetchImpl: unreachable, now }), null);

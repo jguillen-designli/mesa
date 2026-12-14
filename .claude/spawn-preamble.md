@@ -34,7 +34,7 @@ no `&&`, no pipes), so it matches the allow rule.
    duplicates): `mesa/<ticket>` for the ticket's decisions (owner only), `client/<slug>` for a client's tone and
    preferences, `review/<repo>/<slug>` for a reusable review rule, `lesson/<slug>` for a measured gotcha. Never a
    secret, a token or a client's private data verbatim. No `mem_judge`: the lead sweeps judgments.
-8. **Foreground.** Commands run in the foreground (hook G6). Only the lead's `mesa wait` runs in the background.
+8. **Foreground.** Commands run in the foreground (hook G6). Only the lead's `mesa wait` runs in the background. Servers a test run needs are started by the foreground command (Playwright `webServer`) and stop with it.
 9. **When a call is blocked, reshape before asking.** Read your allow rules (`permissions.allow` in
    `.claude/settings.json` and `.claude/settings.local.json`) and your role's command sheet, then retry with an
    allowed shape: the bare command, one per call, the right tool (Bash vs PowerShell rules are separate), no `cd`,
