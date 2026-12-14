@@ -541,9 +541,10 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a HEAD request answers the headers with no body and closes its descriptor, with or without a Range, on the Mac and through the tunnel", async () => {
+  it("a HEAD request answers the headers with no body and closes its descriptor, with or without a Range, on the Mac and through the tunnel", async () => {
     // Next answers HEAD by calling GET and throwing the body away without cancelling it: the route must not open a stream for it
     fs.writeFileSync(path.join(runDir, "big.mp4"), Buffer.alloc(128 * 1024, 7));
+    spies.openSync.mockClear();
     const head = (headers: Record<string, string>) =>
       GET(new Request(`http://localhost:8790/api/tickets/${ref}/qa/${RUN}/big.mp4`, { method: "HEAD", headers: { ...LOCAL, ...headers } }), { params: Promise.resolve({ id: ref, run: RUN, file: "big.mp4" }) });
     for (const extra of [{}, TUNNEL]) {
@@ -561,7 +562,8 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
       expect(part.headers.get("content-range")).toBe(`bytes 10-19/${128 * 1024}`);
       expect(part.body).toBeNull();
     }
-    expect(opened.size).toBe(4);
+    // each request opened the file once (a closed descriptor's number is reused, so count the opens, not the numbers)
+    expect(spies.openSync.mock.calls.filter((c) => String(c[0]).startsWith(runDir))).toHaveLength(4);
     await allClosed();
   });
 

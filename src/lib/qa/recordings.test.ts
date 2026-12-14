@@ -630,11 +630,11 @@ describe("openRunFile (t126)", () => {
 
 describe("open flags (t126)", () => {
   const C = { O_RDONLY: 0, O_NOFOLLOW: 256, O_NONBLOCK: 4 };
-  it.fails("are read-only, no-follow and non-blocking", () => {
+  it("are read-only, no-follow and non-blocking", () => {
     expect(openFlags(C)).toBe(0 | 256 | 4);
     expect(openFlags(fs.constants)! & fs.constants.O_NONBLOCK).toBe(fs.constants.O_NONBLOCK);
   });
-  it.fails("are null when O_NOFOLLOW or O_NONBLOCK is missing, so a file is refused instead of opened without it (a FIFO would block the event loop)", () => {
+  it("are null when O_NOFOLLOW or O_NONBLOCK is missing, so a file is refused instead of opened without it (a FIFO would block the event loop)", () => {
     expect(openFlags({ O_RDONLY: 0, O_NOFOLLOW: 256 })).toBeNull();
     expect(openFlags({ O_RDONLY: 0, O_NONBLOCK: 4 })).toBeNull();
     expect(openFlags({ O_RDONLY: 0 })).toBeNull();

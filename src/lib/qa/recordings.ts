@@ -45,8 +45,16 @@ function realDir(p: string): string | null {
   }
 }
 
-/** Read-only, never through a symlink at the last component, and never blocking on a FIFO or a device (the descriptor is judged after the open). */
-const OPEN_FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+/**
+ * Read-only, never through a symlink at the last component, and never blocking on a FIFO or a device (the descriptor is judged after the
+ * open). null when the platform lacks O_NOFOLLOW or O_NONBLOCK: a file is then refused, never opened without them (a FIFO opened
+ * without O_NONBLOCK would freeze the event loop). `constants` is injectable for the test.
+ */
+export function openFlags(constants: Record<string, number | undefined> = fs.constants): number | null {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
+  return typeof O_RDONLY === "number" && typeof O_NOFOLLOW === "number" && typeof O_NONBLOCK === "number" ? O_RDONLY | O_NOFOLLOW | O_NONBLOCK : null;
+}
+const OPEN_FLAGS = openFlags();
 
 /**
  * A file directly inside `dir` (already a real path), by its own name, opened once: the open descriptor and its size from fstat, or null
@@ -57,6 +65,7 @@ const OPEN_FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.
  * descriptor is closed; on success the caller owns it.
  */
 function openChild(dir: string, name: string): { fd: number; path: string; size: number } | null {
+  if (OPEN_FLAGS === null) return null;
   let fd: number | null = null;
   try {
     const full = path.join(dir, name);
@@ -219,11 +228,6 @@ export function listQaRuns(root: string | null | undefined, ref: string): QaRun[
   } catch {
     return [];
   }
-}
-
-/** Placeholder until the fix commit. */
-export function openFlags(_constants: Record<string, number | undefined> = fs.constants): number | null {
-  throw new Error("not implemented");
 }
 
 /** A run file opened for serving (t126): the open descriptor (the caller closes it, or hands it to a stream), its path, its size from fstat and its type. */

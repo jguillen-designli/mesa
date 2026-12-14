@@ -25,7 +25,7 @@ const PAGE_CSP =
  * names, and the real path must stay inside the run folder. The file is opened ONCE (O_NOFOLLOW | O_NONBLOCK) and judged on that
  * descriptor (regular file, nlink 1 so a hard link is a 404 under either name, same dev/ino as the name in the run folder; a FIFO is a
  * 404 too, never a hang); the size, the range and the bytes all come from it and it is closed on every path that does not stream, when
- * the stream ends and when the body is cancelled (src/lib/qa/recordings.ts, openRunFile).
+ * the stream ends and when the body is cancelled; HEAD never opens a stream (src/lib/qa/recordings.ts, openRunFile).
  */
 export const GET = route<{ id: string; run: string; file: string }>(async (req, r, { id, run, file }) => {
   if (!isLocalRequest(req.headers) && !isQaVideoFile(file)) return error(403, "local_only", "only from the Mac Mesa runs on");
@@ -51,7 +51,9 @@ export const GET = route<{ id: string; run: string; file: string }>(async (req, 
     const { start, end } = range ?? { start: 0, end: f.size - 1 };
     headers["content-length"] = String(f.size === 0 ? 0 : end - start + 1);
     if (range) headers["content-range"] = `bytes ${start}-${end}/${f.size}`;
-    if (f.size === 0) return new Response(null, { status: 200, headers });
+    // No body for a zero-byte file, nor for HEAD: Next answers HEAD by calling this handler and drops the body without cancelling
+    // it, which would keep the descriptor open for good. The headers are the ones GET sends.
+    if (req.method === "HEAD" || f.size === 0) return new Response(null, { status: f.size === 0 ? 200 : range ? 206 : 200, headers });
     // The path is ignored when fd is given: the stream reads the descriptor that was checked, it never opens the name again.
     stream = createReadStream(f.path, { fd: f.fd, start, end });
     return new Response(Readable.toWeb(stream) as unknown as ReadableStream, { status: range ? 206 : 200, headers });
