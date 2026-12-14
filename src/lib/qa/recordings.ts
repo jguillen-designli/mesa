@@ -218,3 +218,12 @@ export function parseRange(header: string | null, size: number): ByteRange | "un
   if (!Number.isSafeInteger(start) || start >= size) return "unsatisfiable";
   return { start, end: last === "" ? size - 1 : Math.min(Number(last), size - 1) };
 }
+
+/** One ticket folder's runs (t125). */
+export type QaGroup = { ref: string; runs: QaRun[] };
+
+/** Every ticket's runs under the root, the ticket with the newest run first. Anything that goes wrong gives []. */
+export function listAllQaRuns(root: string | null | undefined): QaGroup[] {
+  void root;
+  throw new Error("not implemented");
+}

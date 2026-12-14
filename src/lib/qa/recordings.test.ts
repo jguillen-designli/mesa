@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
+import { listAllQaRuns, listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
 
 let root: string;
 let outside: string;
@@ -333,5 +333,51 @@ describe("parseRange", () => {
   });
   it("no header, another unit, a malformed range or several ranges are ignored: the whole file", () => {
     for (const h of [null, "", "items=0-1", "bytes=", "bytes=a-b", "bytes=5-2", "bytes=0-1,3-4", "bytes=-", "bytes=1.5-3", "bytes=--3", "0-4"]) expect(parseRange(h, 10), String(h)).toBeNull();
+  });
+});
+
+// t125: every ticket's runs for the Grabaciones page.
+describe("listAllQaRuns (t125)", () => {
+  const A = "20261214-1009-b61d37c-full";
+  const B = "20261214-1130-a1b2c3d";
+  const refsOf = (groups: { ref: string }[]) => groups.map((g) => g.ref);
+
+  it.fails("one group per ticket folder, the ticket with the newest run first, each group equal to listQaRuns", () => {
+    mk("tA", OLD, { "walk.webm": "0123" });
+    mk("tA", A);
+    mk("tB", B, { "index.html": "<html></html>" });
+    mk("tC", "20261201-0800-aaaaaaa");
+    const groups = listAllQaRuns(root);
+    expect(refsOf(groups)).toEqual(["tB", "tA", "tC"]);
+    for (const g of groups) expect(g.runs, g.ref).toEqual(listQaRuns(root, g.ref));
+    expect(groups[1]!.runs.map((x) => x.run)).toEqual([A, OLD]);
+  });
+
+  it.fails("skips a symlinked ticket folder, a plain file, a hidden name and a name that is not a ref", () => {
+    mk("tok", A);
+    const elsewhere = path.join(outside, "tlink");
+    fs.mkdirSync(path.join(elsewhere, A), { recursive: true });
+    fs.symlinkSync(elsewhere, path.join(root, "tlink"));
+    fs.writeFileSync(path.join(root, "afile"), "x");
+    mk(".hidden", A);
+    mk("has space", A);
+    mk("dotted.name", A);
+    expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
+  });
+
+  it.fails("a ticket folder with no valid run gives no group", () => {
+    mk("tnone", "not-a-run");
+    fs.mkdirSync(path.join(root, "tempty"));
+    expect(listAllQaRuns(root)).toEqual([]);
+  });
+
+  it.fails("is [] with no root, a missing root or a root that is a file", () => {
+    mk("tok", A);
+    expect(listAllQaRuns(null)).toEqual([]);
+    expect(listAllQaRuns(undefined)).toEqual([]);
+    expect(listAllQaRuns(path.join(root, "nope"))).toEqual([]);
+    fs.writeFileSync(path.join(root, "afile"), "x");
+    expect(listAllQaRuns(path.join(root, "afile"))).toEqual([]);
+    expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
   });
 });
