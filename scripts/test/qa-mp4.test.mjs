@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cli, ffmpegArgs, resolveFfmpeg } from "../qa-mp4.mjs";
+import { cli, ffmpegArgs, resolveFfmpeg, withEnvFile } from "../qa-mp4.mjs";
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "qa-mp4.mjs");
 const RUN = "20261214-1009-b61d37c-full";
@@ -306,6 +306,48 @@ test("a missing or unreadable .env.local changes nothing, and no value from the 
     assert.equal(ffmpegGone.code, 2);
     assert.equal(ffmpegGone.out.join("\n").includes(secret), false);
   } finally {
+    s.cleanup();
+  }
+});
+
+// ---------- t126: withEnvFile takes only MESA_QA_RECORDINGS and MESA_FFMPEG from the file ----------
+
+test("withEnvFile adds MESA_QA_RECORDINGS and MESA_FFMPEG from the file and no other key", { todo: "t126" }, () => {
+  const dir = tmp("mesa-qa-mp4-envfile-");
+  try {
+    const file = join(dir, ".env.local");
+    writeFileSync(file, "MESA_QA_RECORDINGS=/from/file\nMESA_FFMPEG=/from/file/ffmpeg\nPATH=/somewhere\nNODE_OPTIONS=--require /x.js\nMESA_TOKEN=tok-123\nOTHER=1\n");
+    const got = withEnvFile({ HOME: "/h" }, file);
+    assert.deepEqual(got, { HOME: "/h", MESA_QA_RECORDINGS: "/from/file", MESA_FFMPEG: "/from/file/ffmpeg" });
+    // a key of the process env stays as it is, and a key of the file that the env lacks does not appear
+    const kept = withEnvFile({ PATH: "/usr/bin", MESA_TOKEN: "mine" }, file);
+    assert.equal(kept.PATH, "/usr/bin");
+    assert.equal(kept.MESA_TOKEN, "mine");
+    assert.equal("NODE_OPTIONS" in kept, false);
+    assert.equal("OTHER" in kept, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a PATH in .env.local is never used to find ffmpeg: exit 2, not that ffmpeg", { todo: "t126" }, async () => {
+  const s = setup();
+  const fakeBin = tmp("mesa-qa-mp4-pathbin-");
+  try {
+    writeFileSync(join(fakeBin, "ffmpeg"), "#!/bin/sh\nexit 0\n");
+    chmodSync(join(fakeBin, "ffmpeg"), 0o755);
+    const envFile = join(s.bin, ".env.local");
+    writeFileSync(envFile, `PATH=${fakeBin}\n`);
+    const calls = [];
+    const out = [];
+    // no MESA_FFMPEG, no Homebrew ffmpeg: only the file's PATH holds one
+    const exists = (p) => p === join(fakeBin, "ffmpeg");
+    const code = await cli([s.runDir], { env: { MESA_QA_RECORDINGS: s.root }, envFile, exists, run: async (cmd) => calls.push(cmd), stdout: (l) => out.push(l), stderr: (l) => out.push(l) });
+    assert.equal(code, 2, out.join("\n"));
+    assert.deepEqual(calls, []);
+    assert.equal(existsSync(join(s.runDir, "walk.mp4")), false);
+  } finally {
+    rmSync(fakeBin, { recursive: true, force: true });
     s.cleanup();
   }
 });

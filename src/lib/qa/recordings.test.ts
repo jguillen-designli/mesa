@@ -3,8 +3,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listAllQaRuns, listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
+import { listAllQaRuns, listQaRuns, openRunFile, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
 
 let root: string;
 let outside: string;
@@ -446,4 +447,156 @@ describe("listAllQaRuns (t125)", () => {
     fs.symlinkSync(path.join(outside, "elsewhere"), path.join(root, "tlinked", "20261214-2358-bbbbbbb"));
     expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
   });
+});
+
+// t126: a hard link or a non-regular file is neither listed nor read, and a file is opened once and checked on its descriptor.
+describe("hard links and non-regular files (t126)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Runs `fn` once just before the first open or read of a file under root whose name ends with `name`. */
+  const beforeTouch = (name: string, fn: () => void) => {
+    let done = false;
+    const fire = (p: unknown) => {
+      if (!done && String(p).startsWith(root) && String(p).endsWith(name)) {
+        done = true;
+        fn();
+      }
+    };
+    const open = fs.openSync;
+    const read = fs.readFileSync;
+    vi.spyOn(fs, "openSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => (fire(p), (open as (...a: unknown[]) => number)(p, ...rest))) as never);
+    vi.spyOn(fs, "readFileSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => (fire(p), (read as (...a: unknown[]) => unknown)(p, ...rest))) as never);
+  };
+
+  it.fails("hard.mp4 linked to index.html is not the mp4 or the video, both names of the pair are refused, and Ver en Finder picks the real video", () => {
+    const dir = mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789" });
+    fs.linkSync(path.join(dir, "index.html"), path.join(dir, "hard.mp4"));
+    expect(only("t1", RUN)).toMatchObject({ mp4: null, webm: { name: "walk.webm", size: 10 }, video: { name: "walk.webm", size: 10 }, hasIndex: false });
+    expect(resolveRunTarget(root, "t1", RUN)).toEqual({ path: path.join(dir, "walk.webm"), kind: "video" });
+    expect(resolveRunFile(root, "t1", RUN, "hard.mp4")).toBeNull();
+    expect(resolveRunFile(root, "t1", RUN, "index.html")).toBeNull();
+  });
+
+  it.fails("a video that is a hard link to a file outside the run is not listed and not served", () => {
+    fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
+    const dir = mk("t1", RUN, { "walk.webm": "0123456789" });
+    fs.linkSync(path.join(outside, "secret.mp4"), path.join(dir, "leak.mp4"));
+    expect(only("t1", RUN)).toMatchObject({ mp4: null, video: { name: "walk.webm", size: 10 } });
+    expect(resolveRunFile(root, "t1", RUN, "leak.mp4")).toBeNull();
+  });
+
+  it.fails("a scenarios.json or .last-run.json that is a hard link is not read", () => {
+    fs.writeFileSync(path.join(outside, "s.json"), scen(["secret", 0, "fail"]));
+    fs.writeFileSync(path.join(outside, "l.json"), '{"status":"failed"}');
+    const dir = mk("t1", RUN);
+    fs.linkSync(path.join(outside, "s.json"), path.join(dir, "scenarios.json"));
+    fs.linkSync(path.join(outside, "l.json"), path.join(dir, ".last-run.json"));
+    expect(only("t1", RUN)).toMatchObject({ scenarios: [], verdict: null });
+  });
+
+  it.fails("a scenarios.json swapped for a symlink between the check and the read is not read", () => {
+    fs.writeFileSync(path.join(outside, "s.json"), scen(["secret", 0, "fail"]));
+    const dir = mk("t1", RUN, { "scenarios.json": scen(["mine", 0, "pass"]) });
+    beforeTouch("scenarios.json", () => {
+      fs.rmSync(path.join(dir, "scenarios.json"));
+      fs.symlinkSync(path.join(outside, "s.json"), path.join(dir, "scenarios.json"));
+    });
+    expect(only("t1", RUN)!.scenarios).toEqual([]);
+  });
+
+  it.fails("listing a run opens its files through descriptors and closes every one of them", () => {
+    mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789", "walk.mp4": "012", "scenarios.json": scen(["a", 0, "pass"]), ".last-run.json": '{"status":"passed"}' });
+    const real = fs.openSync;
+    const fds: number[] = [];
+    vi.spyOn(fs, "openSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      const fd = (real as (...a: unknown[]) => number)(p, ...rest);
+      if (String(p).startsWith(root)) fds.push(fd);
+      return fd;
+    }) as never);
+    expect(only("t1", RUN)).toMatchObject({ mp4: { name: "walk.mp4", size: 3 }, hasIndex: true, verdict: "pass" });
+    expect(fds.length).toBeGreaterThan(0);
+    for (const fd of fds) expect(() => fs.fstatSync(fd)).toThrow();
+  });
+});
+
+describe("openRunFile (t126)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const isOpen = (fd: number) => {
+    try {
+      fs.fstatSync(fd);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** Wraps fs.openSync: `before` runs once just before the first open under root, `after` once right after it. */
+  const watchOpen = ({ before, after }: { before?: () => void; after?: () => void } = {}) => {
+    const real = fs.openSync;
+    const fds: number[] = [];
+    let b = before;
+    let a = after;
+    const spy = vi.spyOn(fs, "openSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      const mine = String(p).startsWith(root);
+      if (mine) {
+        const run = b;
+        b = undefined;
+        run?.();
+      }
+      const fd = (real as (...x: unknown[]) => number)(p, ...rest);
+      if (mine) {
+        fds.push(fd);
+        const run = a;
+        a = undefined;
+        run?.();
+      }
+      return fd;
+    }) as never);
+    return { fds, spy };
+  };
+  const fresh = () => {
+    fs.rmSync(path.join(root, "t1"), { recursive: true, force: true });
+    return mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789", "walk.mp4": "abcdefghij" });
+  };
+
+  it.fails("opens once with O_NOFOLLOW and O_NONBLOCK and hands over the descriptor, the size from fstat and the type", () => {
+    fresh();
+    const w = watchOpen();
+    const f = openRunFile(root, "t1", RUN, "walk.mp4")!;
+    expect(f).not.toBeNull();
+    try {
+      expect(w.spy).toHaveBeenCalledTimes(1);
+      const flags = w.spy.mock.calls[0]![1] as number;
+      expect(flags & fs.constants.O_NOFOLLOW).toBe(fs.constants.O_NOFOLLOW);
+      expect(flags & fs.constants.O_NONBLOCK).toBe(fs.constants.O_NONBLOCK);
+      expect(f).toMatchObject({ fd: w.fds[0], size: 10, type: "video/mp4", path: path.join(root, "t1", RUN, "walk.mp4") });
+      const buf = Buffer.alloc(10);
+      expect(fs.readSync(f.fd, buf, 0, 10, 0)).toBe(10);
+      expect(buf.toString()).toBe("abcdefghij");
+    } finally {
+      fs.closeSync(f.fd);
+    }
+  });
+
+  const refusals: [string, (dir: string) => { file: string; before?: () => void; after?: () => void }, number][] = [
+    ["a hard link to a file of the run", (dir) => (fs.linkSync(path.join(dir, "index.html"), path.join(dir, "hard.mp4")), { file: "hard.mp4" }), 1],
+    ["a hard link to a file outside the run", (dir) => (fs.writeFileSync(path.join(outside, "secret.mp4"), "s"), fs.linkSync(path.join(outside, "secret.mp4"), path.join(dir, "leak.mp4")), { file: "leak.mp4" }), 1],
+    ["the other name of a hard-linked pair", (dir) => (fs.linkSync(path.join(dir, "index.html"), path.join(dir, "hard.mp4")), { file: "index.html" }), 1],
+    ["a symlink swapped in after the name check", (dir) => ({ file: "walk.mp4", before: () => (fs.rmSync(path.join(dir, "walk.mp4")), fs.symlinkSync("index.html", path.join(dir, "walk.mp4"))) }), 0],
+    ["a symlink to a file outside the run swapped in after the name check", (dir) => ({ file: "walk.mp4", before: () => (fs.rmSync(path.join(dir, "walk.mp4")), fs.symlinkSync(path.join(outside, "x.mp4"), path.join(dir, "walk.mp4"))) }), 0],
+    ["a FIFO swapped in after the name check", (dir) => ({ file: "walk.mp4", before: () => (fs.rmSync(path.join(dir, "walk.mp4")), execFileSync("mkfifo", [path.join(dir, "walk.mp4")])) }), 1],
+    ["the name pointing at another inode after the open (dev/ino mismatch)", (dir) => ({ file: "walk.mp4", after: () => (fs.rmSync(path.join(dir, "walk.mp4")), fs.writeFileSync(path.join(dir, "walk.mp4"), "other")) }), 1],
+    ["a hard link made after the open", (dir) => ({ file: "walk.mp4", after: () => fs.linkSync(path.join(dir, "walk.mp4"), path.join(dir, "late.mp4")) }), 1],
+    ["the run folder swapped for a symlink after the open", (dir) => ({ file: "walk.mp4", after: () => (fs.mkdirSync(path.join(outside, "moved")), fs.writeFileSync(path.join(outside, "moved", "walk.mp4"), "m"), fs.renameSync(dir, `${dir}-old`), fs.symlinkSync(path.join(outside, "moved"), dir)) }), 1],
+  ];
+  for (const [title, setup, opens] of refusals) {
+    it.fails(`${title} is refused and no descriptor stays open`, () => {
+      const dir = fresh();
+      fs.writeFileSync(path.join(outside, "x.mp4"), "x");
+      const { file, before, after } = setup(dir);
+      const w = watchOpen({ before, after });
+      expect(openRunFile(root, "t1", RUN, file)).toBeNull();
+      expect(w.fds).toHaveLength(opens);
+      expect(w.fds.filter(isOpen)).toEqual([]);
+    });
+  }
 });

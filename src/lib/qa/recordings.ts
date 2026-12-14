@@ -189,6 +189,14 @@ export function resolveRunFile(root: string | null | undefined, ref: string, run
   }
 }
 
+/** A run file opened for serving (t126): the open descriptor (the caller closes it, or hands it to a stream), its size from fstat, its type. */
+export type OpenedRunFile = { fd: number; path: string; size: number; type: string };
+
+/** Placeholder until the fix commit: the open and its descriptor checks are not written yet. */
+export function openRunFile(_root: string | null | undefined, _ref: string, _run: string, _file: string): OpenedRunFile | null {
+  throw new Error("not implemented");
+}
+
 /** What "Ver en Finder" shows: the run's video (the mp4 when there is one) selected in its folder, or the run folder when it has no video. */
 export function resolveRunTarget(root: string | null | undefined, ref: string, run: string): { path: string; kind: "video" | "folder" } | null {
   try {
