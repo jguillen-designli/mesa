@@ -928,6 +928,19 @@ export function ticketsRepo(db: Db) {
     },
 
     /**
+     * A new PR head from its author on a review ticket that is closed or waiting in Te espera (t120): back to Claude
+     * (waiting_claude) with the same ticket.reopened wake. Not an Andrés interaction. A ticket in any other status is
+     * refused (409), so callers check the status first (reviews.noteHead / reviews.open).
+     */
+    pushBySystem(id: string, payload: Record<string, unknown>, now = new Date()): TicketDetail {
+      return tx(db, () => {
+        const t = get(id);
+        apply(t, { type: "review_push" }, now, payload);
+        return this.detail(t.id);
+      });
+    },
+
+    /**
      * Mesa's own informational line on a ticket (repo/intake.ts: a Slack message about the ticket's PR). Written as
      * Claude, it never changes the status (so an unclaimed request stays claimable and nothing lands in Te espera),
      * never wakes and works on a closed ticket too. It does flag the ticket unread, like any message not by Andrés.

@@ -106,6 +106,15 @@ export function reviewsRepo(db: Db) {
     return id;
   };
 
+  /**
+   * A new author head wakes a review ticket that is closed, or finished and left in Te espera (t120), unless the review
+   * is `approving` (Andrés pressed Approve and its salida is in flight: the approval decides what happens next).
+   */
+  const wakesOnPush = (ticketStatus: string, reviewState: string): boolean =>
+    ticketStatus === "closed" || (ticketStatus === "waiting_andres" && reviewState !== "approving");
+  const handBack = (ticketId: string, ticketStatus: string, payload: Record<string, unknown>, now: Date) =>
+    ticketStatus === "closed" ? tickets.reopenBySystem(ticketId, payload, now) : tickets.pushBySystem(ticketId, payload, now);
+
   const repo = {
     get,
 
@@ -138,11 +147,11 @@ export function reviewsRepo(db: Db) {
       const ticket = tickets.get(ticketIdOrRef);
       const sha = i.sha.trim();
       return tx(db, () => {
-        const before = db.prepare("SELECT head_sha FROM reviews WHERE repo = ? AND pr = ?").get(i.repo, i.pr) as { head_sha: string } | undefined;
+        const before = db.prepare("SELECT head_sha, state FROM reviews WHERE repo = ? AND pr = ?").get(i.repo, i.pr) as { head_sha: string; state: string } | undefined;
         const id = ensure(i.repo, i.pr, ticket.id, sha, ts, true);
-        // A closed ticket whose review moved to a new head is back on the table (the same rule as the poll).
-        if (before?.head_sha && before.head_sha !== sha && ticket.status === "closed") {
-          tickets.reopenBySystem(ticket.id, { repo: i.repo, pr: i.pr, oldHead: before.head_sha, newHead: sha }, now);
+        // A closed ticket, or one left in Te espera (t120), whose review moved to a new head is back on the table (the same rule as the poll).
+        if (before?.head_sha && before.head_sha !== sha && wakesOnPush(ticket.status, before.state)) {
+          handBack(ticket.id, ticket.status, { repo: i.repo, pr: i.pr, oldHead: before.head_sha, newHead: sha }, now);
         }
         return get(id);
       });
@@ -193,26 +202,28 @@ export function reviewsRepo(db: Db) {
 
     /**
      * A head the GitHub poll (or the sandbox push) saw for a PR: the one server function behind
-     * "a new push reopens a closed review ticket". It reopens the review's ticket (closed -> waiting_claude,
-     * wake ticket.reopened { repo, pr, oldHead, newHead }) when the ticket is closed and the head is neither the
-     * reviewed head nor the last head already handled; it then remembers the head, so a head reopens once.
-     * `ignore` records the head without reopening (a push by Andrés himself or by a bot). An open ticket is
-     * untouched and the head is not recorded: the review itself moves it, and if it closes first the head still counts.
+     * "a new push brings a finished review ticket back". It hands the review's ticket to Claude (closed or waiting in
+     * Te espera -> waiting_claude, wake ticket.reopened { repo, pr, oldHead, newHead }) when the head is neither the
+     * reviewed head nor the last head already handled; it then remembers the head, so a head wakes once. A ticket in
+     * Te espera is watched like a closed one (t120: nobody closes tickets any more), unless its review is `approving`
+     * (a salida is in flight). `ignore` records the head without waking (a push by Andrés himself or by a bot). A ticket
+     * in any other status is untouched and the head is not recorded: the review itself moves it, and if it finishes
+     * first the head still counts.
      */
     noteHead(repoName: string, pr: number, head: string, o: { ignore?: boolean } = {}, now = new Date()): { reopened: boolean; oldHead: string; newHead: string } {
       const newHead = head.trim();
       if (!newHead) throw new TransitionError("a head sha is required");
       return tx(db, () => {
-        const row = db.prepare("SELECT id, ticket_id, head_sha, seen_head FROM reviews WHERE repo = ? AND pr = ?").get(repoName, pr) as
-          | { id: string; ticket_id: string | null; head_sha: string; seen_head: string }
+        const row = db.prepare("SELECT id, ticket_id, head_sha, seen_head, state FROM reviews WHERE repo = ? AND pr = ?").get(repoName, pr) as
+          | { id: string; ticket_id: string | null; head_sha: string; seen_head: string; state: string }
           | undefined;
         const noop = { reopened: false, oldHead: row?.head_sha ?? "", newHead };
         if (!row?.ticket_id || !row.head_sha || newHead === row.head_sha || newHead === row.seen_head) return noop;
         const t = tickets.get(row.ticket_id);
-        if (t.status !== "closed") return noop;
+        if (!wakesOnPush(t.status, row.state)) return noop;
         db.prepare("UPDATE reviews SET seen_head = ?, updated_at = ? WHERE id = ?").run(newHead, nowIso(now), row.id);
         if (o.ignore) return noop;
-        tickets.reopenBySystem(t.id, { repo: repoName, pr, oldHead: row.head_sha, newHead }, now);
+        handBack(t.id, t.status, { repo: repoName, pr, oldHead: row.head_sha, newHead }, now);
         return { reopened: true, oldHead: row.head_sha, newHead };
       });
     },
@@ -227,6 +238,25 @@ export function reviewsRepo(db: Db) {
              WHERE t.status = 'closed' AND r.head_sha <> '' AND t.closed_at >= ? ORDER BY r.repo, r.pr`,
           )
           .all(since),
+      );
+    },
+
+    /**
+     * Reviews a new push can wake (t120): the closed ones of `watchedClosed`, plus the tickets left in Te espera
+     * (updated in the last `days` days) whose review is not `approving`. This is the poll's query (syncReviewHeads).
+     */
+    watched(now = new Date(), days = 30): { repo: string; pr: number; headSha: string; seenHead: string }[] {
+      const since = nowIso(new Date(now.getTime() - days * 86_400_000));
+      return fromRows<{ repo: string; pr: number; headSha: string; seenHead: string }>(
+        db
+          .prepare(
+            `SELECT r.repo, r.pr, r.head_sha, r.seen_head FROM reviews r JOIN tickets t ON t.id = r.ticket_id
+             WHERE r.head_sha <> '' AND (
+               (t.status = 'closed' AND t.closed_at >= ?)
+               OR (t.status = 'waiting_andres' AND r.state <> 'approving' AND t.updated_at >= ?)
+             ) ORDER BY r.repo, r.pr`,
+          )
+          .all(since, since),
       );
     },
 
