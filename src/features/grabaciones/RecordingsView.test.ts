@@ -68,7 +68,8 @@ describe("RecordingsView (t125)", () => {
     expect(html).toContain(`href="${qaDownloadUrl("t1", RUN, "walk.mp4").replaceAll("&", "&amp;")}"`);
     expect(html).toContain(">Ver<");
     expect(html).toContain(">Descargar<");
-    expect(html).toContain("Solo en el Mac");
+    const noVideo = render({ groups: [{ ref: "t1", title: "Ticket A", runs: [mkRun({ video: null, mp4: null, webm: null })] }] });
+    expect(noVideo).toContain("Solo en el Mac");
     expect(html).not.toContain(qaFileUrl("t999", RUN, "index.html"));
   });
 
@@ -87,7 +88,7 @@ describe("RecordingsView (t125)", () => {
     expect(headings(html)).toEqual([]);
   });
 
-  it.fails("a folder that is not a Mesa ticket's ref (unknown, or named like a ticket id) shows its runs read-only on the phone: no action, no url, no link or button rows", () => {
+  it("a folder that is not a Mesa ticket's ref (unknown, or named like a ticket id) shows its runs read-only on the phone: no action, no url, no link or button rows", () => {
     for (const ref of ["t999", "tk_e278ukq1i2g0"]) {
       const html = render({ groups: [{ ref, title: null, runs: [mkRun(), mkRun({ run: OLD, date: "2026-12-14T10:03", sha: "c8d1483" })] }] });
       expect(headings(html), ref).toEqual([ref]);
@@ -98,15 +99,25 @@ describe("RecordingsView (t125)", () => {
     }
   });
 
-  it.fails("the same read-only card on the Mac: no Abrir, no Ver en Finder, no link or button rows", () => {
+  it("the same read-only card on the Mac: no Abrir, no Ver en Finder, no link or button rows", () => {
     const html = renderToStaticMarkup(createElement(QaRunCard, { ticketRef: "t999", run: mkRun(), onMac: true, onReveal: () => {}, readOnly: true }));
     expect(html).toContain("Abre el panel");
     for (const gone of ["Abrir", "Ver en Finder", "<button", "<a ", "/api/tickets/"]) expect(html, gone).not.toContain(gone);
   });
 
-  it.fails("says when the list was cut to the newest tickets", () => {
+  it("says when the list was cut to the newest tickets", () => {
     const html = render({ groups: data.groups, cutAt: 50 });
     expect(html).toContain("Mostrando los 50 tickets con grabaciones más recientes");
     expect(render(data)).not.toContain("Mostrando los");
+  });
+
+  it("the same run under a known ticket keeps every action and no note", () => {
+    const html = render({ groups: [{ ref: "t1", title: "Ticket A", runs: [mkRun()] }] });
+    expect(html).toContain(">Ver<");
+    expect(html).toContain(">Descargar<");
+    expect(html).toContain(qaDownloadUrl("t1", RUN, "walk.mp4").replaceAll("&", "&amp;"));
+    expect(html).toContain("<button");
+    expect(html).not.toContain("sin acciones");
+    expect(html).not.toContain("Mostrando los");
   });
 });

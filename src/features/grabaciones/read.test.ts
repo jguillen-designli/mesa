@@ -50,8 +50,8 @@ describe("loadRecordings (t125)", () => {
     expect(loadRecordings(r, root).groups).toEqual([]);
   });
 
-  it.fails("is cut to the 50 tickets with the newest runs, and says how many it shows", () => {
-    for (let n = 1; n <= 60; n++) run(`t${1000 + n}`, `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+  it("is cut to the 50 tickets with the newest runs, and says how many it shows", () => {
+    for (let n = 1; n <= 60; n++) run(`t${1000 + n}`, `20261214-${String(Math.floor((n - 1) / 30)).padStart(2, "0")}${String(((n - 1) % 30) * 2).padStart(2, "0")}-b61d37c`);
     const data = loadRecordings(r, root);
     expect(data.groups).toHaveLength(50);
     expect(data.groups[0]!.ref).toBe("t1060");
@@ -60,5 +60,20 @@ describe("loadRecordings (t125)", () => {
     fs.rmSync(path.join(root, "t1060"), { recursive: true });
     for (let n = 1; n <= 10; n++) fs.rmSync(path.join(root, `t${1000 + n}`), { recursive: true });
     expect(loadRecordings(r, root).cutAt).toBeUndefined();
+  });
+
+  it("a folder named like a ticket's id, or a case variant of its ref, is no ticket's folder: no title", () => {
+    const a = ticket("Ticket A");
+    run(a.id, A);
+    run(a.ref.toUpperCase(), B);
+    const { groups } = loadRecordings(r, root);
+    expect(groups.map((g) => g.title)).toEqual([null, null]);
+    expect(groups.map((g) => g.ref).sort()).toEqual([a.id, a.ref.toUpperCase()].sort());
+  });
+
+  it("a folder that is exactly a ticket's ref keeps its title", () => {
+    const a = ticket("Ticket A");
+    run(a.ref, A);
+    expect(loadRecordings(r, root).groups.map((g) => g.title)).toEqual(["Ticket A"]);
   });
 });

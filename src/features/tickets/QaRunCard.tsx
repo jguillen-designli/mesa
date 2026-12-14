@@ -32,7 +32,7 @@ export function QaRunList({ ticketRef, runs, readOnly }: { ticketRef: string; ru
       toast({ text: e instanceof Error ? `No se pudo abrir: ${e.message}` : "No se pudo abrir" });
     }
   };
-  const card = (r: QaRun) => <QaRunCard key={r.run} ticketRef={ticketRef} run={r} onMac={onMac} onReveal={() => void reveal(r.run)} />;
+  const card = (r: QaRun) => <QaRunCard key={r.run} ticketRef={ticketRef} run={r} onMac={onMac} onReveal={() => void reveal(r.run)} readOnly={readOnly} />;
   return (
     <>
       {card(latest!)}
@@ -47,12 +47,15 @@ export function QaRunList({ ticketRef, runs, readOnly }: { ticketRef: string; ru
 }
 
 export function QaRunCard({ ticketRef, run, onMac, onReveal, readOnly }: { ticketRef: string; run: QaRun; onMac: boolean; onReveal: () => void; readOnly?: boolean }) {
-  const open = run.hasIndex ? "index.html" : (run.video?.name ?? null);
-  const none = !run.video && !run.hasIndex;
+  // readOnly (t125): a folder that is not a Mesa ticket's ref. Every file and Finder route resolves the ticket first, so nothing here
+  // could work (or, for a name that is a ticket's id, would serve that ticket's folder): the facts and the scenarios, no action, no url.
+  const live = !readOnly;
+  const open = !live ? null : run.hasIndex ? "index.html" : (run.video?.name ?? null);
+  const none = live && !run.video && !run.hasIndex;
   const [watching, setWatching] = useState(false);
   const videoEl = useRef<HTMLVideoElement>(null);
   const pendingSeek = useRef<number | null>(null);
-  const video = run.video;
+  const video = live ? run.video : null;
   // A scenario row seeks the inline video; when it is not open yet (or has not loaded) the seek waits for its metadata.
   const seek = (start: number) => {
     const v = videoEl.current;
@@ -79,8 +82,8 @@ export function QaRunCard({ ticketRef, run, onMac, onReveal, readOnly }: { ticke
         {run.tag ? <span className="chip plain">{run.tag}</span> : null}
         <span className={`tk-qa-v ${run.verdict ?? "none"}`}>{verdictLabel(run.verdict)}</span>
         {none ? <span className="tk-qa-none">Sin vídeo</span> : null}
-        {!onMac && !video && !none ? <span className="tk-qa-none">Solo en el Mac</span> : null}
-        {onMac ? (
+        {live && !onMac && !video && !none ? <span className="tk-qa-none">Solo en el Mac</span> : null}
+        {!live ? null : onMac ? (
           <span className="tk-qa-acts">
             {open ? (
               <a className="btn sm" href={qaFileUrl(ticketRef, run.run, open)} target="_blank" rel="noopener">

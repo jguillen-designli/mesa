@@ -381,12 +381,26 @@ describe("listAllQaRuns (t125)", () => {
     expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
   });
 
-  it.fails("keeps the 50 tickets with the newest runs: with 51 folders the oldest one is dropped, the order stays newest first", () => {
+  it("keeps the 50 tickets with the newest runs: with 51 folders the oldest one is dropped, the order stays newest first", () => {
     for (let n = 0; n <= 50; n++) mk(`t${100 + n}`, `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
     const groups = listAllQaRuns(root);
     expect(groups).toHaveLength(50);
     expect(refsOf(groups)[0]).toBe("t150");
     expect(refsOf(groups)).not.toContain("t100");
     expect(refsOf(groups)[49]).toBe("t101");
+  });
+
+  it("a group holds the ticket's 20 newest runs, as listQaRuns gives them", () => {
+    for (let n = 0; n < 25; n++) mk("tbig", `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+    const [g] = listAllQaRuns(root);
+    expect(g!.runs).toHaveLength(20);
+    expect(g!.runs).toEqual(listQaRuns(root, "tbig"));
+  });
+
+  it("takes a smaller limit, keeping the newest tickets", () => {
+    mk("told", OLD);
+    mk("tnew", B);
+    mk("tmid", A);
+    expect(refsOf(listAllQaRuns(root, 2))).toEqual(["tnew", "tmid"]);
   });
 });

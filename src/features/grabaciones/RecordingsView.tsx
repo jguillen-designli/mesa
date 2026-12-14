@@ -13,13 +13,15 @@ export function RecordingsView({ data }: { data: RecordingsData }) {
           Grabaciones<span>Las ejecuciones QA de cada ticket, la más reciente primero</span>
         </h1>
       </header>
+      {data.cutAt ? <p className="rec-note">Mostrando los {data.cutAt} tickets con grabaciones más recientes.</p> : null}
       {data.groups.length ? (
         data.groups.map((g) => (
           <section key={g.ref} className="tk-qa rec-group" aria-label={`Grabaciones de ${g.ref}`}>
             <h2 className="rec-h">
               {g.title === null ? g.ref : <Link href={`/tickets?t=${encodeURIComponent(g.ref)}`}>{`${g.ref} · ${g.title}`}</Link>}
             </h2>
-            <QaRunList ticketRef={g.ref} runs={g.runs} />
+            {g.title === null ? <p className="rec-note">Este ticket no existe en Mesa: se muestran las ejecuciones sin acciones.</p> : null}
+            <QaRunList ticketRef={g.ref} runs={g.runs} readOnly={g.title === null} />
           </section>
         ))
       ) : (
