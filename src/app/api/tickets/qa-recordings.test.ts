@@ -296,7 +296,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     }
   });
 
-  it.fails("a symlink inside the run folder is a 404 on the Mac and through the tunnel, never index.html served as video/mp4", async () => {
+  it("a symlink inside the run folder is a 404 on the Mac and through the tunnel, never index.html served as video/mp4", async () => {
     fs.symlinkSync("index.html", path.join(runDir, "alias.mp4"));
     fs.symlinkSync("index.html", path.join(runDir, "alias.webm"));
     fs.symlinkSync("walk.mp4", path.join(runDir, "copy.mp4"));

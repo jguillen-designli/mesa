@@ -42,13 +42,17 @@ function realDir(p: string): string | null {
   }
 }
 
-/** A regular file directly inside `dir` (already a real path): the real path and size, or null when it is missing or resolves anywhere else. */
+/**
+ * A regular file directly inside `dir` (already a real path), by its own name: the real path and size, or null when it is
+ * missing, is a symlink (even one that points at another file of the same folder, which would serve index.html as a video)
+ * or resolves anywhere else.
+ */
 function childFile(dir: string, name: string): { path: string; size: number } | null {
   try {
-    const real = fs.realpathSync(path.join(dir, name));
-    if (path.dirname(real) !== dir) return null;
-    const st = fs.statSync(real);
-    return st.isFile() ? { path: real, size: st.size } : null;
+    const full = path.join(dir, name);
+    const st = fs.lstatSync(full);
+    if (!st.isFile() || fs.realpathSync(full) !== full) return null;
+    return { path: full, size: st.size };
   } catch {
     return null;
   }

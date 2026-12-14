@@ -78,7 +78,7 @@ function QaRunCard({ ticketRef, run, onMac, onReveal }: { ticketRef: string; run
         {run.tag ? <span className="chip plain">{run.tag}</span> : null}
         <span className={`tk-qa-v ${run.verdict ?? "none"}`}>{verdictLabel(run.verdict)}</span>
         {none ? <span className="tk-qa-none">Sin vídeo</span> : null}
-        {!onMac && !video ? <span className="tk-qa-none">Solo en el Mac</span> : null}
+        {!onMac && !video && !none ? <span className="tk-qa-none">Solo en el Mac</span> : null}
         {onMac ? (
           <span className="tk-qa-acts">
             {open ? (
