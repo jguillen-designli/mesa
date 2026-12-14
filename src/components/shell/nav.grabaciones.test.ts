@@ -18,14 +18,14 @@ const rail = (path: string) => {
 const linkOf = (html: string, href: string) => new RegExp(`<a [^>]*href="${href}"[^>]*>.*?</a>`).exec(html)?.[0] ?? "";
 
 describe("Grabaciones in the rail (t125)", () => {
-  it.fails("is in the main nav right after Proyectos, with no count", () => {
+  it("is in the main nav right after Proyectos, with no count", () => {
     const i = NAV.findIndex((n) => n.href === "/proyectos");
     expect(NAV[i + 1]).toMatchObject({ href: "/grabaciones", label: "Grabaciones" });
     expect(NAV[i + 1]!.count).toBeUndefined();
     expect(NAV[NAV.length - 1]!.href).toBe("/grabaciones");
   });
 
-  it.fails("the rail shows the link without a count and marks it as the current page on /grabaciones", () => {
+  it("the rail shows the link without a count and marks it as the current page on /grabaciones", () => {
     const here = linkOf(rail("/grabaciones"), "/grabaciones");
     expect(here).toContain('aria-current="page"');
     expect(here).toContain("Grabaciones");
@@ -34,7 +34,11 @@ describe("Grabaciones in the rail (t125)", () => {
     expect(linkOf(rail("/tickets"), "/proyectos")).toContain("<b>8</b>");
   });
 
-  it.fails("is not a tab of the phone bar, which stays as it is", () => {
+  it("the other entries keep their counts", () => {
+    expect(NAV.filter((n) => n.href !== "/grabaciones").every((n) => typeof n.count === "function")).toBe(true);
+  });
+
+  it("is not a tab of the phone bar, which stays as it is", () => {
     expect(PHONE_NAV.map((n) => n.href)).toEqual(["/", "/tablero", "/tickets", "/salidas", "/proyectos"]);
     expect(NAV.some((n) => n.href === "/grabaciones")).toBe(true);
   });
@@ -45,7 +49,7 @@ describe("Grabaciones in the Más sheet (t125)", () => {
     pathname = path;
     return renderToStaticMarkup(createElement(SettingsSheet, { open: true, onClose: () => {}, counts, health: [] }));
   };
-  it.fails("shows a Grabaciones link after Calendario", () => {
+  it("shows a Grabaciones link after Calendario", () => {
     const html = sheet("/");
     const link = linkOf(html, "/grabaciones");
     expect(link).toContain("Grabaciones");
@@ -53,7 +57,7 @@ describe("Grabaciones in the Más sheet (t125)", () => {
     expect(html.indexOf('href="/grabaciones"')).toBeGreaterThan(html.indexOf('href="/calendario"'));
     expect(html.indexOf('href="/grabaciones"')).toBeLessThan(html.indexOf('href="/telefono"'));
   });
-  it.fails("marks it as the current page on /grabaciones", () => {
+  it("marks it as the current page on /grabaciones", () => {
     expect(linkOf(sheet("/grabaciones"), "/grabaciones")).toContain('aria-current="page"');
   });
 });

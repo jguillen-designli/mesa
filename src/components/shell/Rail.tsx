@@ -15,18 +15,28 @@ import { SourceHealthList } from "./SourceHealthList";
 
 export type { SourceHealth } from "./health";
 
-export const NAV = [
-  { href: "/", label: "Hoy", count: (c: Counts) => c.hoy, line: "ink" as const },
-  { href: "/tablero", label: "Tablero", count: (c: Counts) => c.tablero, line: "github" as const },
-  { href: "/tickets", label: "Tickets", count: (c: Counts) => c.tickets, line: "claude" as const },
-  { href: "/salidas", label: "Salidas", count: (c: Counts) => c.salidas, line: "slack" as const },
-  { href: "/calendario", label: "Calendario", count: (c: Counts) => c.calendar, line: "calendar" as const },
+export interface NavEntry {
+  href: string;
+  label: string;
+  /** The figure beside the label; an entry without one shows none. */
+  count?: (c: Counts) => number;
+  line: "ink" | "github" | "claude" | "slack" | "calendar";
+}
+
+export const NAV: NavEntry[] = [
+  { href: "/", label: "Hoy", count: (c) => c.hoy, line: "ink" },
+  { href: "/tablero", label: "Tablero", count: (c) => c.tablero, line: "github" },
+  { href: "/tickets", label: "Tickets", count: (c) => c.tickets, line: "claude" },
+  { href: "/salidas", label: "Salidas", count: (c) => c.salidas, line: "slack" },
+  { href: "/calendario", label: "Calendario", count: (c) => c.calendar, line: "calendar" },
   // Open PRs of the client GitHub Projects (t152); GitHub red, as PR lines are.
-  { href: "/proyectos", label: "Proyectos", count: (c: Counts) => c.proyectos, line: "github" as const },
+  { href: "/proyectos", label: "Proyectos", count: (c) => c.proyectos, line: "github" },
+  // Every ticket's QA recordings (t125). No count: it would scan the disk on every counts refresh.
+  { href: "/grabaciones", label: "Grabaciones", line: "claude" },
 ];
 
-/** The phone tab bar (t152): Proyectos takes Calendario's place, which moves into the Más sheet. */
-export const PHONE_NAV = NAV.filter((n) => n.href !== "/calendario");
+/** The phone tab bar (t152): Proyectos takes Calendario's place, which moves into the Más sheet (as does Grabaciones, t125). */
+export const PHONE_NAV = NAV.filter((n) => n.href !== "/calendario" && n.href !== "/grabaciones");
 
 export const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
@@ -48,7 +58,8 @@ export function Rail({ counts, health = [] }: { counts: Counts; health?: (Source
       <nav className="rail-nav">
         {NAV.map((n) => (
           <Link key={n.href} href={n.href} className="nav" aria-current={isActive(path, n.href) ? "page" : undefined}>
-            {n.label} <b>{n.count(counts)}</b>
+            {n.label}
+            {n.count ? <b>{n.count(counts)}</b> : null}
           </Link>
         ))}
         {counts.approvals > 0 ? (

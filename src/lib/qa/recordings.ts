@@ -222,8 +222,24 @@ export function parseRange(header: string | null, size: number): ByteRange | "un
 /** One ticket folder's runs (t125). */
 export type QaGroup = { ref: string; runs: QaRun[] };
 
-/** Every ticket's runs under the root, the ticket with the newest run first. Anything that goes wrong gives []. */
+/**
+ * Every ticket's runs under the root (the Grabaciones page, t125): one group per ticket folder that holds at least one valid run, the
+ * ticket with the newest run first. Each group is exactly listQaRuns(root, ref), so a symlinked ticket folder, a plain file, a hidden or
+ * non-ref name and a run that listQaRuns refuses never show up. Anything that goes wrong gives [].
+ */
 export function listAllQaRuns(root: string | null | undefined): QaGroup[] {
-  void root;
-  throw new Error("not implemented");
+  try {
+    const rootReal = root ? realDir(root) : null;
+    if (!rootReal) return [];
+    const groups: QaGroup[] = [];
+    for (const ref of fs.readdirSync(rootReal)) {
+      if (!REF_RE.test(ref)) continue;
+      const runs = listQaRuns(rootReal, ref);
+      if (runs.length) groups.push({ ref, runs });
+    }
+    // The newest first; the same minute (or no difference) falls back to the ref so the order never depends on the disk.
+    return groups.sort((a, b) => b.runs[0]!.date.localeCompare(a.runs[0]!.date) || b.runs[0]!.run.localeCompare(a.runs[0]!.run) || a.ref.localeCompare(b.ref));
+  } catch {
+    return [];
+  }
 }

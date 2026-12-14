@@ -342,7 +342,7 @@ describe("listAllQaRuns (t125)", () => {
   const B = "20261214-1130-a1b2c3d";
   const refsOf = (groups: { ref: string }[]) => groups.map((g) => g.ref);
 
-  it.fails("one group per ticket folder, the ticket with the newest run first, each group equal to listQaRuns", () => {
+  it("one group per ticket folder, the ticket with the newest run first, each group equal to listQaRuns", () => {
     mk("tA", OLD, { "walk.webm": "0123" });
     mk("tA", A);
     mk("tB", B, { "index.html": "<html></html>" });
@@ -353,7 +353,7 @@ describe("listAllQaRuns (t125)", () => {
     expect(groups[1]!.runs.map((x) => x.run)).toEqual([A, OLD]);
   });
 
-  it.fails("skips a symlinked ticket folder, a plain file, a hidden name and a name that is not a ref", () => {
+  it("skips a symlinked ticket folder, a plain file, a hidden name and a name that is not a ref", () => {
     mk("tok", A);
     const elsewhere = path.join(outside, "tlink");
     fs.mkdirSync(path.join(elsewhere, A), { recursive: true });
@@ -365,13 +365,13 @@ describe("listAllQaRuns (t125)", () => {
     expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
   });
 
-  it.fails("a ticket folder with no valid run gives no group", () => {
+  it("a ticket folder with no valid run gives no group", () => {
     mk("tnone", "not-a-run");
     fs.mkdirSync(path.join(root, "tempty"));
     expect(listAllQaRuns(root)).toEqual([]);
   });
 
-  it.fails("is [] with no root, a missing root or a root that is a file", () => {
+  it("is [] with no root, a missing root or a root that is a file", () => {
     mk("tok", A);
     expect(listAllQaRuns(null)).toEqual([]);
     expect(listAllQaRuns(undefined)).toEqual([]);

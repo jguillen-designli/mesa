@@ -34,7 +34,7 @@ const data: RecordingsData = {
 };
 
 describe("RecordingsView (t125)", () => {
-  it.fails("one group per ticket in the order given, the heading linking to the ticket", () => {
+  it("one group per ticket in the order given, the heading linking to the ticket", () => {
     const h = headings(render(data));
     expect(h).toHaveLength(3);
     expect(h[0]).toContain('href="/tickets?t=t2"');
@@ -43,13 +43,13 @@ describe("RecordingsView (t125)", () => {
     expect(h[1]).toContain("t1 · Ticket A");
   });
 
-  it.fails("an unknown ticket shows its ref as plain text, no link and no title", () => {
+  it("an unknown ticket shows its ref as plain text, no link and no title", () => {
     const h = headings(render(data))[2]!;
     expect(h).toBe("t999");
     expect(h).not.toContain("<a");
   });
 
-  it.fails("each run is the ticket view's card: date, sha, tag, verdict, scenarios; older runs fold under Ejecuciones anteriores", () => {
+  it("each run is the ticket view's card: date, sha, tag, verdict, scenarios; older runs fold under Ejecuciones anteriores", () => {
     const html = render(data);
     expect(html).toContain("14 dic · 11:30");
     expect(html).toContain("14 dic · 10:09");
@@ -62,7 +62,7 @@ describe("RecordingsView (t125)", () => {
     expect(html.indexOf("14 dic · 10:09")).toBeLessThan(html.indexOf("14 dic · 10:03"));
   });
 
-  it.fails("the phone card has Ver and Descargar through the existing file url; a run without a video says Solo en el Mac", () => {
+  it("the phone card has Ver and Descargar through the existing file url; a run without a video says Solo en el Mac", () => {
     const html = render(data);
     expect(html).toContain(`href="${qaDownloadUrl("t1", RUN, "walk.mp4").replaceAll("&", "&amp;")}"`);
     expect(html).toContain(">Ver<");
@@ -71,7 +71,7 @@ describe("RecordingsView (t125)", () => {
     expect(html).not.toContain(qaFileUrl("t999", RUN, "index.html"));
   });
 
-  it.fails("is the same card QaRuns draws in the ticket", () => {
+  it("is the same card QaRuns draws in the ticket", () => {
     const card = (html: string) => /<article[\s\S]*?<\/article>/.exec(html)?.[0];
     const mine = render({ groups: [{ ref: "t1", title: "Ticket A", runs: [mkRun()] }] });
     const ticketView = renderToStaticMarkup(createElement(QaRuns, { ticketRef: "t1", runs: [mkRun()] }));
@@ -79,7 +79,7 @@ describe("RecordingsView (t125)", () => {
     expect(card(mine)).toBe(card(ticketView));
   });
 
-  it.fails("without runs it says there are none and that they are deleted after 7 days, with no groups", () => {
+  it("without runs it says there are none and that they are deleted after 7 days, with no groups", () => {
     const html = render({ groups: [] });
     expect(html).toContain("No hay grabaciones QA en este Mac.");
     expect(html).toContain("7 días");

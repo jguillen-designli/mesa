@@ -23,7 +23,7 @@ const ticket = (title: string) => r.tickets.create({ direction: "andres_asks", t
 const run = (ref: string, name: string) => fs.mkdirSync(path.join(root, ref, name), { recursive: true });
 
 describe("loadRecordings (t125)", () => {
-  it.fails("groups by ticket with its title, the ticket with the newest run first, runs newest first", () => {
+  it("groups by ticket with its title, the ticket with the newest run first, runs newest first", () => {
     const a = ticket("Ticket A");
     const b = ticket("Ticket B");
     run(a.ref, A);
@@ -38,12 +38,12 @@ describe("loadRecordings (t125)", () => {
     expect(groups[1]!.runs).toEqual(listQaRuns(root, a.ref));
   });
 
-  it.fails("a folder whose ref is not a Mesa ticket has no title and keeps its runs", () => {
+  it("a folder whose ref is not a Mesa ticket has no title and keeps its runs", () => {
     run("t9999", A);
     expect(loadRecordings(r, root).groups).toEqual([{ ref: "t9999", title: null, runs: listQaRuns(root, "t9999") }]);
   });
 
-  it.fails("no root, a missing root or a root with no runs gives no groups", () => {
+  it("no root, a missing root or a root with no runs gives no groups", () => {
     fs.mkdirSync(path.join(root, "t1"));
     expect(loadRecordings(r, null).groups).toEqual([]);
     expect(loadRecordings(r, path.join(root, "nope")).groups).toEqual([]);

@@ -1,7 +1,7 @@
 // Grabaciones (t125): every ticket's QA runs from MESA_QA_RECORDINGS, with the ticket's title when Mesa knows the ticket.
 import type { QaRun } from "@/lib/domain/qa";
 import type { Repos } from "@/lib/repo";
-import { qaRoot } from "@/lib/qa/recordings";
+import { listAllQaRuns, qaRoot } from "@/lib/qa/recordings";
 
 export interface RecordingGroup {
   ref: string;
@@ -14,8 +14,10 @@ export interface RecordingsData {
   groups: RecordingGroup[];
 }
 
+/** The groups the page draws: the listing of the root, each ticket folder with the title of the Mesa ticket that has that ref. */
 export function loadRecordings(r: Repos, root: string | null = qaRoot()): RecordingsData {
-  void r;
-  void root;
-  throw new Error("not implemented");
+  const groups = listAllQaRuns(root);
+  if (!groups.length) return { groups: [] };
+  const titles = new Map(r.tickets.list().map((t) => [t.ref, t.title]));
+  return { groups: groups.map((g) => ({ ref: g.ref, title: titles.get(g.ref) ?? null, runs: g.runs })) };
 }
