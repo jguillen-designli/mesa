@@ -1,0 +1,241 @@
+// t123: GET /api/tickets/:id/qa/:run/:file streams a run's recording (Range included) and POST .../reveal shows it in
+// Finder. Both answer only to a request from this Mac. Marked it.fails in the red commit.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const revealFile = vi.fn();
+vi.mock("@/lib/repo/reveal-file", async (orig) => ({ ...(await orig<typeof import("@/lib/repo/reveal-file")>()), revealFile: (p: string) => revealFile(p) }));
+
+import { GET } from "@/app/api/tickets/[id]/qa/[run]/[file]/route";
+import { POST as REVEAL } from "@/app/api/tickets/[id]/qa/[run]/reveal/route";
+import { openDb } from "@/lib/db/sqlite";
+import { createRepos, type Repos } from "@/lib/repo";
+
+const g = globalThis as unknown as { __mesaRepos?: Repos };
+const RUN = "20261214-1009-b61d37c-full";
+const GONE = "Esta grabación ya no está en el Mac (se borran a los 7 días).";
+const CSP = "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const LOCAL = { host: "localhost:8790" };
+
+let r: Repos;
+let root: string;
+let outside: string;
+let ref: string;
+let id: string;
+let runDir: string;
+
+beforeEach(() => {
+  r = createRepos(openDb(":memory:"));
+  g.__mesaRepos = r;
+  r.sessions.touch({ id: "lead" });
+  const t = r.tickets.create({ direction: "andres_asks", title: "QA videos", body: "x", ownerSession: "lead" });
+  ref = t.ref;
+  id = t.id;
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mesa-qa-route-")));
+  outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mesa-qa-route-out-")));
+  runDir = path.join(root, ref, RUN);
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.writeFileSync(path.join(runDir, "walk.webm"), "0123456789");
+  fs.writeFileSync(path.join(runDir, "index.html"), '<html><video src="walk.webm"></video></html>');
+  fs.writeFileSync(path.join(runDir, "scenarios.json"), "[]");
+  fs.writeFileSync(path.join(runDir, ".last-run.json"), "{}");
+  vi.stubEnv("MESA_QA_RECORDINGS", root);
+  revealFile.mockReset();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
+const get = (idOrRef: string, run: string, file: string, headers: Record<string, string> = {}) =>
+  GET(new Request(`http://localhost:8790/api/tickets/${idOrRef}/qa/${run}/${file}`, { headers: { ...LOCAL, ...headers } }), { params: Promise.resolve({ id: idOrRef, run, file }) });
+const reveal = (idOrRef: string, run: string, headers: Record<string, string> = LOCAL) =>
+  REVEAL(new Request(`http://localhost:8790/api/tickets/${idOrRef}/qa/${run}/reveal`, { method: "POST", headers }), { params: Promise.resolve({ id: idOrRef, run }) });
+const text = async (res: Response) => Buffer.from(await res.arrayBuffer()).toString();
+
+describe("GET /api/tickets/:id/qa/:run/:file", () => {
+  it.fails("serves the whole video with its type, size and the safe headers", async () => {
+    const res = await get(ref, RUN, "walk.webm");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("video/webm");
+    expect(res.headers.get("content-length")).toBe("10");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-disposition")).toMatch(/^inline/);
+    expect(await text(res)).toBe("0123456789");
+  });
+
+  it.fails("finds the ticket by id or by ref, and an unknown ticket is a 404", async () => {
+    expect((await get(id, RUN, "walk.webm")).status).toBe(200);
+    expect((await get(ref, RUN, "walk.webm")).status).toBe(200);
+    expect((await get("t999", RUN, "walk.webm")).status).toBe(404);
+  });
+
+  it.fails("index.html is served as html with the CSP that lets its video play and nothing call Mesa", async () => {
+    const res = await get(ref, RUN, "index.html");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("content-security-policy")).toBe(CSP);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await text(res)).toContain('<video src="walk.webm">');
+  });
+
+  it.fails("scenarios.json is application/json and the video carries no CSP", async () => {
+    const j = await get(ref, RUN, "scenarios.json");
+    expect(j.headers.get("content-type")).toBe("application/json");
+    expect((await get(ref, RUN, "walk.webm")).headers.get("content-security-policy")).toBeNull();
+  });
+
+  it.fails("bytes=a-b answers 206 with content-range and the exact length", async () => {
+    const res = await get(ref, RUN, "walk.webm", { range: "bytes=2-5" });
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(res.headers.get("content-length")).toBe("4");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(await text(res)).toBe("2345");
+  });
+
+  it.fails("bytes=a- and bytes=-n answer 206 to the end of the file", async () => {
+    const open = await get(ref, RUN, "walk.webm", { range: "bytes=7-" });
+    expect(open.status).toBe(206);
+    expect(open.headers.get("content-range")).toBe("bytes 7-9/10");
+    expect(open.headers.get("content-length")).toBe("3");
+    expect(await text(open)).toBe("789");
+    const last = await get(ref, RUN, "walk.webm", { range: "bytes=-3" });
+    expect(last.headers.get("content-range")).toBe("bytes 7-9/10");
+    expect(await text(last)).toBe("789");
+    const clamped = await get(ref, RUN, "walk.webm", { range: "bytes=0-999" });
+    expect(clamped.headers.get("content-range")).toBe("bytes 0-9/10");
+    expect(clamped.headers.get("content-length")).toBe("10");
+  });
+
+  it.fails("a range past the end is 416 with content-range bytes */size", async () => {
+    for (const range of ["bytes=10-", "bytes=50-60", "bytes=-0"]) {
+      const res = await get(ref, RUN, "walk.webm", { range });
+      expect(res.status, range).toBe(416);
+      expect(res.headers.get("content-range"), range).toBe("bytes */10");
+    }
+  });
+
+  it.fails("a malformed or multiple range is ignored: 200 with the whole file", async () => {
+    for (const range of ["bytes=0-1,3-4", "items=0-1", "bytes=a-b"]) {
+      const res = await get(ref, RUN, "walk.webm", { range });
+      expect(res.status, range).toBe(200);
+      expect(await text(res), range).toBe("0123456789");
+    }
+  });
+
+  it.fails("streams a large file by range without answering with all of it", async () => {
+    const big = Buffer.alloc(3 * 1024 * 1024, 7);
+    big.write("HEAD", 0);
+    big.write("MID!", 2_000_000);
+    fs.writeFileSync(path.join(runDir, "big.webm"), big);
+    const res = await get(ref, RUN, "big.webm", { range: "bytes=2000000-2000003" });
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-length")).toBe("4");
+    expect(await text(res)).toBe("MID!");
+    const full = await get(ref, RUN, "big.webm");
+    expect(full.headers.get("content-length")).toBe(String(big.length));
+    expect((await full.arrayBuffer()).byteLength).toBe(big.length);
+  });
+
+  it.fails("a file or a run that is gone answers 404 text/plain in Spanish", async () => {
+    for (const [run, file] of [[RUN, "gone.webm"], ["20261214-1010-b61d37c-gone", "walk.webm"]] as const) {
+      const res = await get(ref, run, file);
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
+      expect(await text(res)).toBe(GONE);
+    }
+  });
+
+  it.fails("without MESA_QA_RECORDINGS (or a missing folder) it is the same 404, never an error", async () => {
+    vi.stubEnv("MESA_QA_RECORDINGS", "");
+    expect((await get(ref, RUN, "walk.webm")).status).toBe(404);
+    vi.stubEnv("MESA_QA_RECORDINGS", path.join(root, "nope"));
+    expect((await get(ref, RUN, "walk.webm")).status).toBe(404);
+  });
+
+  it.fails("refuses names that are not a run or a plain file in it: hidden, a path, a parent, another extension, a folder", async () => {
+    fs.mkdirSync(path.join(runDir, "dir.webm"));
+    fs.writeFileSync(path.join(runDir, "notes.txt"), "x");
+    for (const file of [".last-run.json", "..", "../walk.webm", "%2e%2e%2fwalk.webm", "a/walk.webm", "notes.txt", "dir.webm", "walk.webm%00.html"]) {
+      const res = await get(ref, RUN, file);
+      expect(res.status, file).toBe(404);
+      expect(await text(res), file).toBe(GONE);
+    }
+    for (const run of ["..", "latest", `${RUN}/..`]) expect((await get(ref, run, "walk.webm")).status, run).toBe(404);
+  });
+
+  it.fails("a symlink that leaves the run folder is not served", async () => {
+    fs.writeFileSync(path.join(outside, "secret.webm"), "secret");
+    fs.symlinkSync(path.join(outside, "secret.webm"), path.join(runDir, "leak.webm"));
+    expect((await get(ref, RUN, "leak.webm")).status).toBe(404);
+    fs.symlinkSync(outside, path.join(root, ref, "20261214-1200-2222222"));
+    fs.writeFileSync(path.join(outside, "walk.webm"), "secret");
+    expect((await get(ref, "20261214-1200-2222222", "walk.webm")).status).toBe(404);
+  });
+
+  it.fails("a recording of another ticket is not reachable through this one", async () => {
+    const other = r.tickets.create({ direction: "andres_asks", title: "Other", body: "x", ownerSession: "lead" });
+    const res = await get(other.ref, RUN, "walk.webm");
+    expect(res.status).toBe(404);
+    expect(await text(res)).toBe(GONE);
+  });
+
+  it.fails("refuses anything that does not come from this Mac: no Host, a tunnel's headers, a forwarded address", async () => {
+    const forged: Record<string, string>[] = [{ host: "mesa.example.com" }, { "cf-connecting-ip": "203.0.113.9" }, { "x-forwarded-for": "203.0.113.9" }, { "cf-access-jwt-assertion": "x" }];
+    for (const headers of forged) {
+      const res = await get(ref, RUN, "walk.webm", headers);
+      expect(res.status, JSON.stringify(headers)).toBe(403);
+    }
+    const noHost = await GET(new Request("http://x/api/tickets/a/qa/b/c"), { params: Promise.resolve({ id: ref, run: RUN, file: "walk.webm" }) });
+    expect(noHost.status).toBe(403);
+  });
+});
+
+describe("POST /api/tickets/:id/qa/:run/reveal", () => {
+  it.fails("selects the run's video in Finder", async () => {
+    const res = await reveal(ref, RUN);
+    expect(res.status).toBe(200);
+    expect(revealFile).toHaveBeenCalledOnce();
+    expect(revealFile).toHaveBeenCalledWith(path.join(runDir, "walk.webm"));
+  });
+
+  it.fails("opens the run folder when the run has no video", async () => {
+    const old = "20261214-1003-c8d1483-full";
+    fs.mkdirSync(path.join(root, ref, old, "trace"), { recursive: true });
+    expect((await reveal(id, old)).status).toBe(200);
+    expect(revealFile).toHaveBeenCalledWith(path.join(root, ref, old));
+  });
+
+  it.fails("refuses anything that does not come from this Mac, and launches nothing", async () => {
+    for (const headers of [{} as Record<string, string>, { host: "mesa.example.com" }, { ...LOCAL, "cf-connecting-ip": "203.0.113.9" }, { ...LOCAL, "x-forwarded-for": "203.0.113.9" }, { ...LOCAL, "cf-access-jwt-assertion": "x" }]) {
+      const res = await reveal(ref, RUN, headers);
+      expect(res.status, JSON.stringify(headers)).toBe(403);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("local_only");
+    }
+    expect(revealFile).not.toHaveBeenCalled();
+  });
+
+  it.fails("takes no path from the request: a run that is gone or is not a run name is a 404, an unknown ticket too", async () => {
+    for (const run of ["20261214-1010-b61d37c-gone", "..", "../..", "latest", `${RUN}/..`]) expect((await reveal(ref, run)).status, run).toBe(404);
+    expect((await reveal("t999", RUN)).status).toBe(404);
+    expect(revealFile).not.toHaveBeenCalled();
+  });
+
+  it.fails("a run folder that is a symlink out of the ticket folder is not revealed", async () => {
+    fs.symlinkSync(outside, path.join(root, ref, "20261214-1200-3333333"));
+    expect((await reveal(ref, "20261214-1200-3333333")).status).toBe(404);
+    expect(revealFile).not.toHaveBeenCalled();
+  });
+
+  it.fails("without MESA_QA_RECORDINGS it is a 404", async () => {
+    vi.stubEnv("MESA_QA_RECORDINGS", "");
+    expect((await reveal(ref, RUN)).status).toBe(404);
+    expect(revealFile).not.toHaveBeenCalled();
+  });
+});
