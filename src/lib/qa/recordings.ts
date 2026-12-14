@@ -218,3 +218,47 @@ export function parseRange(header: string | null, size: number): ByteRange | "un
   if (!Number.isSafeInteger(start) || start >= size) return "unsatisfiable";
   return { start, end: last === "" ? size - 1 : Math.min(Number(last), size - 1) };
 }
+
+/** One ticket folder's runs (t125). */
+export type QaGroup = { ref: string; runs: QaRun[] };
+
+/** The page keeps this many tickets, the ones with the newest runs (the scan and the props stay bounded; a group holds at most MAX_RUNS runs). */
+export const MAX_GROUPS = 50;
+
+/**
+ * Every ticket's runs under the root (the Grabaciones page, t125): one group per ticket folder that holds at least one valid run, the
+ * ticket with the newest run first, at most `limit` (MAX_GROUPS) of them. Each group is exactly listQaRuns(root, ref), so a symlinked
+ * ticket folder, a plain file, a hidden or non-ref name and a run that listQaRuns refuses never show up. Only the newest real run folder's name is
+ * read for every folder (one that cannot be read is skipped); the runs themselves are read for the groups that are kept. Anything that goes wrong gives [].
+ */
+export function listAllQaRuns(root: string | null | undefined, limit = MAX_GROUPS): QaGroup[] {
+  try {
+    const rootReal = root ? realDir(root) : null;
+    if (!rootReal) return [];
+    const found: { ref: string; newest: string }[] = [];
+    for (const ref of fs.readdirSync(rootReal)) {
+      // Each folder on its own: one that cannot be read (permissions) or that the 7-day cleanup deletes mid-scan is skipped, never the page.
+      try {
+        const refDir = refDirOf(rootReal, ref);
+        if (!refDir) continue;
+        // Ranked by its newest name that is a real run folder (the check listQaRuns makes): a file or a symlink shaped like a run counts for nothing.
+        const names = fs.readdirSync(refDir).filter((n) => parseRun(n)).sort().reverse();
+        const newest = names.find((n) => runDirOf(rootReal, ref, n));
+        if (newest) found.push({ ref, newest });
+      } catch {
+        continue;
+      }
+    }
+    found.sort((a, b) => b.newest.localeCompare(a.newest) || a.ref.localeCompare(b.ref));
+    const groups: QaGroup[] = [];
+    for (const { ref } of found) {
+      if (groups.length >= limit) break;
+      const runs = listQaRuns(rootReal, ref);
+      if (runs.length) groups.push({ ref, runs });
+    }
+    // The same minute (or no difference) falls back to the run name and the ref so the order never depends on the disk.
+    return groups.sort((a, b) => b.runs[0]!.date.localeCompare(a.runs[0]!.date) || b.runs[0]!.run.localeCompare(a.runs[0]!.run) || a.ref.localeCompare(b.ref));
+  } catch {
+    return [];
+  }
+}

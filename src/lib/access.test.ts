@@ -198,6 +198,15 @@ describe("decideAccess", () => {
     expect(await decide(withJwt(), { cf: CFG }, mp4, TOKEN)).toMatchObject({ allow: false, status: 403, why: "no_token" });
   });
 
+  it("Grabaciones page (t125): through the tunnel it is an ordinary page, with the JWT and the token or not at all", async () => {
+    expect(await decide(withJwt(), env, "/grabaciones", TOKEN)).toEqual({ allow: true, reason: "token" });
+    expect(await decide({ ...withJwt(), "x-mesa-token": TOKEN }, env, "/grabaciones")).toEqual({ allow: true, reason: "token" });
+    expect(await decide(withJwt(), env, "/grabaciones")).toMatchObject({ allow: false, status: 401, why: "unpaired" });
+    expect(await decide(withJwt(), env, "/grabaciones", "nope")).toMatchObject({ allow: false, status: 401 });
+    expect(await decide(viaTunnel, env, "/grabaciones", TOKEN)).toMatchObject({ allow: false, status: 403 });
+    expect(await decide({ host: "localhost:8790" }, env, "/grabaciones")).toEqual({ allow: true, reason: "local" });
+  });
+
   it("?token= is not a credential", async () => {
     // The guard never reads the query: a URL with the token and no cookie/header is refused.
     expect(await decide(withJwt(), env, "/")).toMatchObject({ allow: false, status: 401 });

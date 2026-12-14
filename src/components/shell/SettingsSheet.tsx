@@ -72,6 +72,18 @@ export function SettingsSheet({ open, onClose, counts, health }: { open: boolean
         >
           Calendario <b>{counts.calendar}</b>
         </Link>
+        {/* Grabaciones too (t125): the tab bar is full. */}
+        <Link
+          href="/grabaciones"
+          className="nav"
+          aria-current={path.startsWith("/grabaciones") ? "page" : undefined}
+          onClick={(e) => {
+            e.preventDefault();
+            closeThen(() => router.push("/grabaciones"));
+          }}
+        >
+          Grabaciones
+        </Link>
         <Link
           href="/telefono"
           className="nav theme"

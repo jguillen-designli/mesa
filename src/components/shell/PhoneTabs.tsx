@@ -11,7 +11,7 @@ import { SettingsSheet } from "./SettingsSheet";
 /**
  * Phone bottom tab bar (replaces the rail at <= 720px): each tab is a line stub at 30% that goes full ink when active.
  * The last tab, "Más", opens the Ajustes sheet with the rail's foot controls (theme, avisos, Teléfono, Fuentes...) and
- * Calendario, whose tab Proyectos took (t152).
+ * Calendario, whose tab Proyectos took (t152), and Grabaciones (t125).
  */
 export function PhoneTabs({ counts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
   const path = usePathname();
@@ -29,7 +29,7 @@ export function PhoneTabs({ counts, health = [] }: { counts: Counts; health?: (S
               </span>
               <span>
                 {n.label}
-                <b>{n.count(counts)}</b>
+                {n.count ? <b>{n.count(counts)}</b> : null}
               </span>
             </Link>
           );

@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listAllQaRuns, listQaRuns, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
 
 let root: string;
 let outside: string;
@@ -333,5 +333,117 @@ describe("parseRange", () => {
   });
   it("no header, another unit, a malformed range or several ranges are ignored: the whole file", () => {
     for (const h of [null, "", "items=0-1", "bytes=", "bytes=a-b", "bytes=5-2", "bytes=0-1,3-4", "bytes=-", "bytes=1.5-3", "bytes=--3", "0-4"]) expect(parseRange(h, 10), String(h)).toBeNull();
+  });
+});
+
+// t125: every ticket's runs for the Grabaciones page.
+describe("listAllQaRuns (t125)", () => {
+  const A = "20261214-1009-b61d37c-full";
+  const B = "20261214-1130-a1b2c3d";
+  const refsOf = (groups: { ref: string }[]) => groups.map((g) => g.ref);
+
+  it("one group per ticket folder, the ticket with the newest run first, each group equal to listQaRuns", () => {
+    mk("tA", OLD, { "walk.webm": "0123" });
+    mk("tA", A);
+    mk("tB", B, { "index.html": "<html></html>" });
+    mk("tC", "20261201-0800-aaaaaaa");
+    const groups = listAllQaRuns(root);
+    expect(refsOf(groups)).toEqual(["tB", "tA", "tC"]);
+    for (const g of groups) expect(g.runs, g.ref).toEqual(listQaRuns(root, g.ref));
+    expect(groups[1]!.runs.map((x) => x.run)).toEqual([A, OLD]);
+  });
+
+  it("skips a symlinked ticket folder, a plain file, a hidden name and a name that is not a ref", () => {
+    mk("tok", A);
+    const elsewhere = path.join(outside, "tlink");
+    fs.mkdirSync(path.join(elsewhere, A), { recursive: true });
+    fs.symlinkSync(elsewhere, path.join(root, "tlink"));
+    fs.writeFileSync(path.join(root, "afile"), "x");
+    mk(".hidden", A);
+    mk("has space", A);
+    mk("dotted.name", A);
+    expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
+  });
+
+  it("a ticket folder with no valid run gives no group", () => {
+    mk("tnone", "not-a-run");
+    fs.mkdirSync(path.join(root, "tempty"));
+    expect(listAllQaRuns(root)).toEqual([]);
+  });
+
+  it("is [] with no root, a missing root or a root that is a file", () => {
+    mk("tok", A);
+    expect(listAllQaRuns(null)).toEqual([]);
+    expect(listAllQaRuns(undefined)).toEqual([]);
+    expect(listAllQaRuns(path.join(root, "nope"))).toEqual([]);
+    fs.writeFileSync(path.join(root, "afile"), "x");
+    expect(listAllQaRuns(path.join(root, "afile"))).toEqual([]);
+    expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
+  });
+
+  it("keeps the 50 tickets with the newest runs: with 51 folders the oldest one is dropped, the order stays newest first", () => {
+    for (let n = 0; n <= 50; n++) mk(`t${100 + n}`, `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+    const groups = listAllQaRuns(root);
+    expect(groups).toHaveLength(50);
+    expect(refsOf(groups)[0]).toBe("t150");
+    expect(refsOf(groups)).not.toContain("t100");
+    expect(refsOf(groups)[49]).toBe("t101");
+  });
+
+  it("a group holds the ticket's 20 newest runs, as listQaRuns gives them", () => {
+    for (let n = 0; n < 25; n++) mk("tbig", `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+    const [g] = listAllQaRuns(root);
+    expect(g!.runs).toHaveLength(20);
+    expect(g!.runs).toEqual(listQaRuns(root, "tbig"));
+  });
+
+  it("takes a smaller limit, keeping the newest tickets", () => {
+    mk("told", OLD);
+    mk("tnew", B);
+    mk("tmid", A);
+    expect(refsOf(listAllQaRuns(root, 2))).toEqual(["tnew", "tmid"]);
+  });
+
+  it("one unreadable ticket folder is skipped, the others still list", () => {
+    mk("tgood1", A);
+    mk("tgood2", B);
+    const bad = path.dirname(mk("tbad", "20261214-1200-b61d37c"));
+    fs.chmodSync(bad, 0o000);
+    try {
+      expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+    } finally {
+      fs.chmodSync(bad, 0o755);
+    }
+  });
+
+  it("a ticket folder that disappears between the two passes is skipped, the others still list", () => {
+    mk("tgood1", A);
+    mk("tgood2", B);
+    mk("tgone", "20261214-1200-b61d37c");
+    const real = fs.readdirSync;
+    const spy = vi.spyOn(fs, "readdirSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      if (String(p).endsWith(`${path.sep}tgone`)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      return (real as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readdirSync);
+    try {
+      expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a file named like a run does not rank its folder: the ticket with the newer real run keeps the slot", () => {
+    mk("treal", A);
+    mk("tfake", OLD);
+    fs.writeFileSync(path.join(root, "tfake", "20261214-2359-aaaaaaa"), "x");
+    expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
+  });
+
+  it("a symlink named like a run does not rank its folder either", () => {
+    mk("treal", A);
+    mk("tlinked", OLD);
+    fs.mkdirSync(path.join(outside, "elsewhere"));
+    fs.symlinkSync(path.join(outside, "elsewhere"), path.join(root, "tlinked", "20261214-2358-bbbbbbb"));
+    expect(refsOf(listAllQaRuns(root, 1))).toEqual(["treal"]);
   });
 });
