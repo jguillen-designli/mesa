@@ -1,6 +1,6 @@
 // t124: `node scripts/qa-mp4.mjs <run dir>...` makes an .mp4 copy of each top-level .webm of a QA run, next to it, so the
 // recording plays and previews on any phone (Mesa's Ver / Descargar / Compartir prefers the .mp4 and falls back to the .webm).
-// The qa agent runs it once per run, right after recording (MESA_QA_RECORDINGS and MESA_FFMPEG come from the shell or from <repo>/.env.local); Mesa itself never runs ffmpeg, so its PATH does not matter.
+// The qa agent runs it once per run, right after recording (MESA_QA_RECORDINGS and MESA_FFMPEG come from the shell or, only those two keys, from <repo>/.env.local); Mesa itself never runs ffmpeg, so its PATH does not matter.
 //
 // Exit codes: 0 done (or nothing to do), 1 a conversion failed (one line on stderr, no .part left behind), 2 ffmpeg not
 // found (nothing written), 3 a folder is not <MESA_QA_RECORDINGS>/<ticket ref>/<run>/ or the root is unset (nothing written).
@@ -175,14 +175,21 @@ export async function main(argv, { env = process.env, exists = isExecutable, run
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/** The only keys the env file may supply: where the recordings are and which ffmpeg to run. Anything else in it (PATH, NODE_OPTIONS, a token) is ignored. */
+export const ENV_FILE_KEYS = ["MESA_QA_RECORDINGS", "MESA_FFMPEG"];
+
 /**
- * `env` with the variables of an env file (KEY=VALUE lines) added; a variable already in `env` wins, even an empty one. A
- * qa agent's shell does not carry MESA_QA_RECORDINGS (it lives in <repo>/.env.local), the same file scripts/serve.mjs and
- * scripts/tunnel.mjs read. A missing or unreadable file changes nothing; no value from it is ever printed.
+ * `env` with MESA_QA_RECORDINGS and MESA_FFMPEG added from an env file (KEY=VALUE lines); a variable already in `env` wins, even an
+ * empty one. A qa agent's shell does not carry MESA_QA_RECORDINGS (it lives in <repo>/.env.local, the file scripts/serve.mjs and
+ * scripts/tunnel.mjs read), but this script runs ffmpeg, so it takes only those two keys: a PATH or NODE_OPTIONS in the file never
+ * reaches the process or the ffmpeg lookup. A missing or unreadable file changes nothing; no value from it is ever printed.
  */
 export function withEnvFile(env, file) {
   try {
-    return { ...parseEnv(fs.readFileSync(file, "utf8")), ...env };
+    const parsed = parseEnv(fs.readFileSync(file, "utf8"));
+    const picked = {};
+    for (const key of ENV_FILE_KEYS) if (Object.hasOwn(parsed, key) && !Object.hasOwn(env, key)) picked[key] = parsed[key];
+    return { ...env, ...picked };
   } catch {
     return env;
   }

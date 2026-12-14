@@ -159,7 +159,7 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
     }
   });
 
-  it.fails("streams: a range opens the file once and reads only that range from that descriptor with createReadStream, never the whole file into memory", async () => {
+  it("streams: a range opens the file once and reads only that range from that descriptor with createReadStream, never the whole file into memory", async () => {
     const big = Buffer.alloc(3 * 1024 * 1024, 7);
     big.write("HEAD", 0);
     big.write("MID!", 2_000_000);
@@ -416,7 +416,17 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     install();
   });
 
-  it.fails("a hard link to a file of the run or to one outside it is a 404 on the Mac and through the tunnel, and both names of a pair are refused", async () => {
+  it("a FIFO named like a video is a 404 on the Mac and through the tunnel, promptly: the open never waits for a writer", async () => {
+    execFileSync("mkfifo", [path.join(runDir, "pipe.mp4")]);
+    for (const headers of [{}, TUNNEL]) {
+      const res = await get(ref, RUN, "pipe.mp4", headers);
+      expect(res.status).toBe(404);
+      expect(await text(res)).toBe(GONE);
+    }
+    await allClosed();
+  });
+
+  it("a hard link to a file of the run or to one outside it is a 404 on the Mac and through the tunnel, and both names of a pair are refused", async () => {
     fs.linkSync(path.join(runDir, "index.html"), path.join(runDir, "hard.mp4"));
     fs.linkSync(path.join(outside, "secret.mp4"), path.join(runDir, "leak.mp4"));
     for (const headers of [{}, TUNNEL]) {
@@ -434,7 +444,7 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a symlink swapped in after the name check is not followed: 404, never the target's bytes", async () => {
+  it("a symlink swapped in after the name check is not followed: 404, never the target's bytes", async () => {
     let i = 0;
     for (const target of [path.join(runDir, "index.html"), path.join(outside, "secret.mp4")]) {
       const name = `swap${i++}.mp4`;
@@ -449,7 +459,7 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a FIFO swapped in after the name check answers 404 promptly instead of hanging the request", async () => {
+  it("a FIFO swapped in after the name check answers 404 promptly instead of hanging the request", async () => {
     const fifo = path.join(runDir, "swapfifo.mp4");
     fs.writeFileSync(fifo, "abcdefghij");
     install({
@@ -468,7 +478,7 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a name that points at another inode after the open (dev/ino mismatch) is a 404 and the descriptor is closed", async () => {
+  it("a name that points at another inode after the open (dev/ino mismatch) is a 404 and the descriptor is closed", async () => {
     install({
       after: () => {
         fs.rmSync(path.join(runDir, "walk.mp4"));
@@ -482,7 +492,7 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a hard link made after the open (nlink 2 on the descriptor) is a 404 and the descriptor is closed", async () => {
+  it("a hard link made after the open (nlink 2 on the descriptor) is a 404 and the descriptor is closed", async () => {
     install({ after: () => fs.linkSync(path.join(runDir, "walk.mp4"), path.join(runDir, "late.mp4")) });
     const res = await get(ref, RUN, "walk.mp4");
     expect(res.status).toBe(404);
@@ -490,7 +500,7 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a run folder swapped for a symlink after the open is a 404 and the descriptor is closed", async () => {
+  it("a run folder swapped for a symlink after the open is a 404 and the descriptor is closed", async () => {
     const elsewhere = path.join(outside, "moved");
     fs.mkdirSync(elsewhere);
     fs.writeFileSync(path.join(elsewhere, "walk.mp4"), SECRET);
@@ -507,14 +517,14 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("a 416 closes the descriptor it opened", async () => {
+  it("a 416 closes the descriptor it opened", async () => {
     const res = await get(ref, RUN, "walk.mp4", { range: "bytes=10-" });
     expect(res.status).toBe(416);
     expect(opened.size).toBe(1);
     await allClosed();
   });
 
-  it.fails("a zero-byte file is a 200 with no body and its descriptor is closed", async () => {
+  it("a zero-byte file is a 200 with no body and its descriptor is closed", async () => {
     fs.writeFileSync(path.join(runDir, "empty.mp4"), "");
     const res = await get(ref, RUN, "empty.mp4");
     expect(res.status).toBe(200);
@@ -524,14 +534,14 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
-  it.fails("the descriptor is closed when the stream ends", async () => {
+  it("the descriptor is closed when the stream ends", async () => {
     const res = await get(ref, RUN, "walk.mp4");
     expect(await text(res)).toBe("abcdefghij");
     expect(opened.size).toBe(1);
     await allClosed();
   });
 
-  it.fails("the descriptor is closed when the response body is cancelled mid-stream", async () => {
+  it("the descriptor is closed when the response body is cancelled mid-stream", async () => {
     fs.writeFileSync(path.join(runDir, "big.mp4"), Buffer.alloc(3 * 1024 * 1024, 7));
     const res = await get(ref, RUN, "big.mp4");
     const reader = res.body!.getReader();

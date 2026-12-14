@@ -312,7 +312,7 @@ test("a missing or unreadable .env.local changes nothing, and no value from the 
 
 // ---------- t126: withEnvFile takes only MESA_QA_RECORDINGS and MESA_FFMPEG from the file ----------
 
-test("withEnvFile adds MESA_QA_RECORDINGS and MESA_FFMPEG from the file and no other key", { todo: "t126" }, () => {
+test("withEnvFile adds MESA_QA_RECORDINGS and MESA_FFMPEG from the file and no other key", () => {
   const dir = tmp("mesa-qa-mp4-envfile-");
   try {
     const file = join(dir, ".env.local");
@@ -330,7 +330,22 @@ test("withEnvFile adds MESA_QA_RECORDINGS and MESA_FFMPEG from the file and no o
   }
 });
 
-test("a PATH in .env.local is never used to find ffmpeg: exit 2, not that ffmpeg", { todo: "t126" }, async () => {
+test("withEnvFile: the process env wins for both keys, even an empty value; a missing or unreadable file returns env unchanged", () => {
+  const dir = tmp("mesa-qa-mp4-envfile-");
+  try {
+    const file = join(dir, ".env.local");
+    writeFileSync(file, "MESA_QA_RECORDINGS=/from/file\nMESA_FFMPEG=/from/file/ffmpeg\nPATH=/somewhere\n");
+    assert.deepEqual(withEnvFile({ MESA_QA_RECORDINGS: "", MESA_FFMPEG: "" }, file), { MESA_QA_RECORDINGS: "", MESA_FFMPEG: "" });
+    assert.deepEqual(withEnvFile({ MESA_QA_RECORDINGS: "/mine" }, file), { MESA_QA_RECORDINGS: "/mine", MESA_FFMPEG: "/from/file/ffmpeg" });
+    const env = { PATH: "/usr/bin" };
+    assert.equal(withEnvFile(env, join(dir, "missing")), env);
+    assert.equal(withEnvFile(env, dir), env);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a PATH in .env.local is never used to find ffmpeg: exit 2, not that ffmpeg", async () => {
   const s = setup();
   const fakeBin = tmp("mesa-qa-mp4-pathbin-");
   try {

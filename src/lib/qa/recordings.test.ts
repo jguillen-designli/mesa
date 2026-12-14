@@ -417,7 +417,7 @@ describe("listAllQaRuns (t125)", () => {
     }
   });
 
-  it("a ticket folder that disappears between the two passes is skipped, the others still list", () => {
+  it("a ticket folder that disappears during the ranking pass (pass 1) is skipped, the others still list", () => {
     mk("tgood1", A);
     mk("tgood2", B);
     mk("tgone", "20261214-1200-b61d37c");
@@ -428,6 +428,25 @@ describe("listAllQaRuns (t125)", () => {
     }) as typeof fs.readdirSync);
     try {
       expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a ticket folder that disappears during listQaRuns (pass 2) gives no group, the others still list, and pass 2 really ran", () => {
+    mk("tgood1", A);
+    mk("tgood2", B);
+    mk("tgone", "20261214-1200-b61d37c");
+    const real = fs.readdirSync;
+    let reads = 0;
+    const spy = vi.spyOn(fs, "readdirSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
+      // the ticket folder reads fine in the ranking pass and is gone by the time listQaRuns reads it again
+      if (String(p).endsWith(`${path.sep}tgone`) && ++reads > 1) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      return (real as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readdirSync);
+    try {
+      expect(refsOf(listAllQaRuns(root))).toEqual(["tgood2", "tgood1"]);
+      expect(reads).toBeGreaterThanOrEqual(2);
     } finally {
       spy.mockRestore();
     }
@@ -468,7 +487,15 @@ describe("hard links and non-regular files (t126)", () => {
     vi.spyOn(fs, "readFileSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => (fire(p), (read as (...a: unknown[]) => unknown)(p, ...rest))) as never);
   };
 
-  it.fails("hard.mp4 linked to index.html is not the mp4 or the video, both names of the pair are refused, and Ver en Finder picks the real video", () => {
+  it("a FIFO named like a video or a json is not listed, not read and not served, and nothing waits for a writer", () => {
+    const dir = mk("t1", RUN, { "walk.webm": "0123456789" });
+    for (const name of ["pipe.mp4", "scenarios.json", ".last-run.json", "index.html"]) execFileSync("mkfifo", [path.join(dir, name)]);
+    expect(only("t1", RUN)).toMatchObject({ mp4: null, video: { name: "walk.webm", size: 10 }, hasIndex: false, scenarios: [], verdict: null });
+    expect(resolveRunFile(root, "t1", RUN, "pipe.mp4")).toBeNull();
+    expect(openRunFile(root, "t1", RUN, "pipe.mp4")).toBeNull();
+  });
+
+  it("hard.mp4 linked to index.html is not the mp4 or the video, both names of the pair are refused, and Ver en Finder picks the real video", () => {
     const dir = mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789" });
     fs.linkSync(path.join(dir, "index.html"), path.join(dir, "hard.mp4"));
     expect(only("t1", RUN)).toMatchObject({ mp4: null, webm: { name: "walk.webm", size: 10 }, video: { name: "walk.webm", size: 10 }, hasIndex: false });
@@ -477,7 +504,7 @@ describe("hard links and non-regular files (t126)", () => {
     expect(resolveRunFile(root, "t1", RUN, "index.html")).toBeNull();
   });
 
-  it.fails("a video that is a hard link to a file outside the run is not listed and not served", () => {
+  it("a video that is a hard link to a file outside the run is not listed and not served", () => {
     fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
     const dir = mk("t1", RUN, { "walk.webm": "0123456789" });
     fs.linkSync(path.join(outside, "secret.mp4"), path.join(dir, "leak.mp4"));
@@ -485,7 +512,7 @@ describe("hard links and non-regular files (t126)", () => {
     expect(resolveRunFile(root, "t1", RUN, "leak.mp4")).toBeNull();
   });
 
-  it.fails("a scenarios.json or .last-run.json that is a hard link is not read", () => {
+  it("a scenarios.json or .last-run.json that is a hard link is not read", () => {
     fs.writeFileSync(path.join(outside, "s.json"), scen(["secret", 0, "fail"]));
     fs.writeFileSync(path.join(outside, "l.json"), '{"status":"failed"}');
     const dir = mk("t1", RUN);
@@ -494,7 +521,7 @@ describe("hard links and non-regular files (t126)", () => {
     expect(only("t1", RUN)).toMatchObject({ scenarios: [], verdict: null });
   });
 
-  it.fails("a scenarios.json swapped for a symlink between the check and the read is not read", () => {
+  it("a scenarios.json swapped for a symlink between the check and the read is not read", () => {
     fs.writeFileSync(path.join(outside, "s.json"), scen(["secret", 0, "fail"]));
     const dir = mk("t1", RUN, { "scenarios.json": scen(["mine", 0, "pass"]) });
     beforeTouch("scenarios.json", () => {
@@ -504,7 +531,7 @@ describe("hard links and non-regular files (t126)", () => {
     expect(only("t1", RUN)!.scenarios).toEqual([]);
   });
 
-  it.fails("listing a run opens its files through descriptors and closes every one of them", () => {
+  it("listing a run opens its files through descriptors and closes every one of them", () => {
     mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789", "walk.mp4": "012", "scenarios.json": scen(["a", 0, "pass"]), ".last-run.json": '{"status":"passed"}' });
     const real = fs.openSync;
     const fds: number[] = [];
@@ -558,7 +585,7 @@ describe("openRunFile (t126)", () => {
     return mk("t1", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789", "walk.mp4": "abcdefghij" });
   };
 
-  it.fails("opens once with O_NOFOLLOW and O_NONBLOCK and hands over the descriptor, the size from fstat and the type", () => {
+  it("opens once with O_NOFOLLOW and O_NONBLOCK and hands over the descriptor, the size from fstat and the type", () => {
     fresh();
     const w = watchOpen();
     const f = openRunFile(root, "t1", RUN, "walk.mp4")!;
@@ -589,7 +616,7 @@ describe("openRunFile (t126)", () => {
     ["the run folder swapped for a symlink after the open", (dir) => ({ file: "walk.mp4", after: () => (fs.mkdirSync(path.join(outside, "moved")), fs.writeFileSync(path.join(outside, "moved", "walk.mp4"), "m"), fs.renameSync(dir, `${dir}-old`), fs.symlinkSync(path.join(outside, "moved"), dir)) }), 1],
   ];
   for (const [title, setup, opens] of refusals) {
-    it.fails(`${title} is refused and no descriptor stays open`, () => {
+    it(`${title} is refused and no descriptor stays open`, () => {
       const dir = fresh();
       fs.writeFileSync(path.join(outside, "x.mp4"), "x");
       const { file, before, after } = setup(dir);
