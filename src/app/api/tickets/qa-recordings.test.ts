@@ -296,6 +296,21 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     }
   });
 
+  it.fails("a symlink inside the run folder is a 404 on the Mac and through the tunnel, never index.html served as video/mp4", async () => {
+    fs.symlinkSync("index.html", path.join(runDir, "alias.mp4"));
+    fs.symlinkSync("index.html", path.join(runDir, "alias.webm"));
+    fs.symlinkSync("walk.mp4", path.join(runDir, "copy.mp4"));
+    fs.symlinkSync("walk.webm", path.join(runDir, "copy.webm"));
+    for (const headers of [{}, TUNNEL]) {
+      for (const file of ["alias.mp4", "alias.webm", "copy.mp4", "copy.webm"]) {
+        const res = await get(ref, RUN, file, headers);
+        expect(res.status, file).toBe(404);
+        expect(await text(res), file).toBe(GONE);
+      }
+    }
+    expect((await get(ref, RUN, "walk.mp4", TUNNEL)).status).toBe(200);
+  });
+
   it("the file route answers GET only: nothing else is exported, so a write or a delete is a 405", async () => {
     const mod = (await import("@/app/api/tickets/[id]/qa/[run]/[file]/route")) as Record<string, unknown>;
     expect(Object.keys(mod).filter((k) => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(k))).toEqual(["GET"]);

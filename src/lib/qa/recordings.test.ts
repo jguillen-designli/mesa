@@ -235,6 +235,24 @@ describe("path refusals", () => {
     expect(resolveRunFile(root, "t4", RUN, "a.webm")).toBeNull();
   });
 
+  it.fails("a symlink inside the run folder is not a video: not listed and not served, to index.html or to a real video", () => {
+    mk("t5", RUN, { "index.html": "<html></html>", "walk.webm": "0123456789", "walk.mp4": "012" });
+    const dir = path.join(root, "t5", RUN);
+    fs.symlinkSync(path.join(dir, "index.html"), path.join(dir, "alias.mp4"));
+    fs.symlinkSync("index.html", path.join(dir, "alias.webm"));
+    fs.symlinkSync("walk.mp4", path.join(dir, "aaa.mp4"));
+    fs.symlinkSync("walk.webm", path.join(dir, "aaa.webm"));
+    expect(only("t5", RUN)).toMatchObject({ mp4: { name: "walk.mp4", size: 3 }, webm: { name: "walk.webm", size: 10 }, video: { name: "walk.mp4", size: 3 } });
+    for (const file of ["alias.mp4", "alias.webm", "aaa.mp4", "aaa.webm"]) expect(resolveRunFile(root, "t5", RUN, file), file).toBeNull();
+    expect(resolveRunFile(root, "t5", RUN, "walk.mp4")).not.toBeNull();
+  });
+  it.fails("a run whose only videos are symlinks inside the folder has no video", () => {
+    mk("t5", RUN, { "index.html": "<html></html>" });
+    fs.symlinkSync("index.html", path.join(root, "t5", RUN, "alias.mp4"));
+    expect(only("t5", RUN)).toMatchObject({ mp4: null, webm: null, video: null });
+    expect(resolveRunTarget(root, "t5", RUN)).toEqual({ path: path.join(root, "t5", RUN), kind: "folder" });
+  });
+
   it("an index.html that is a symlink out of the run folder does not count", () => {
     fs.writeFileSync(path.join(outside, "x.html"), "<html></html>");
     mk("t4", RUN);
