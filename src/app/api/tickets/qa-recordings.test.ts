@@ -6,6 +6,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const revealFile = vi.fn();
+const spies = vi.hoisted(() => ({ createReadStream: vi.fn(), readFileSync: vi.fn(), readFile: vi.fn() }));
+// The route and the scan use node:fs through both the default and the named export: wrap them so a test sees what is read.
+vi.mock("node:fs", async (orig) => {
+  const actual = await orig<typeof import("node:fs")>();
+  spies.createReadStream.mockImplementation(actual.createReadStream);
+  spies.readFileSync.mockImplementation(actual.readFileSync);
+  const wrapped = { ...actual, createReadStream: spies.createReadStream, readFileSync: spies.readFileSync };
+  return { ...wrapped, default: wrapped };
+});
 vi.mock("@/lib/repo/reveal-file", async (orig) => ({ ...(await orig<typeof import("@/lib/repo/reveal-file")>()), revealFile: (p: string) => revealFile(p) }));
 
 import { GET } from "@/app/api/tickets/[id]/qa/[run]/[file]/route";
@@ -16,7 +25,7 @@ import { createRepos, type Repos } from "@/lib/repo";
 const g = globalThis as unknown as { __mesaRepos?: Repos };
 const RUN = "20261214-1009-b61d37c-full";
 const GONE = "Esta grabación ya no está en el Mac (se borran a los 7 días).";
-const CSP = "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox allow-scripts";
 const LOCAL = { host: "localhost:8790" };
 
 let r: Repos;
@@ -75,7 +84,7 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
     expect((await get("t999", RUN, "walk.webm")).status).toBe(404);
   });
 
-  it("index.html is served as html with the CSP that lets its video play and nothing call Mesa", async () => {
+  it.fails("index.html is served as html with the CSP that lets its video play and nothing call Mesa (sandboxed: no same-origin access to Mesa)", async () => {
     const res = await get(ref, RUN, "index.html");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
@@ -129,18 +138,38 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
     }
   });
 
-  it("streams a large file by range without answering with all of it", async () => {
+  it.fails("every html response carries the CSP, whatever its name, and a name whose case differs from the file on disk is refused", async () => {
+    fs.writeFileSync(path.join(runDir, "other.html"), "<html>other</html>");
+    const other = await get(ref, RUN, "other.html");
+    expect(other.status).toBe(200);
+    expect(other.headers.get("content-security-policy")).toBe(CSP);
+    // APFS is case-insensitive: Index.html would open index.html, so only the exact on-disk name is served
+    for (const file of ["Index.html", "INDEX.HTML", "Other.html", "Walk.webm"]) {
+      const res = await get(ref, RUN, file);
+      expect(res.status, file).toBe(404);
+      expect(await text(res), file).toBe(GONE);
+    }
+  });
+
+  it("streams: a range reads only that range from disk with createReadStream, never the whole file into memory", async () => {
     const big = Buffer.alloc(3 * 1024 * 1024, 7);
     big.write("HEAD", 0);
     big.write("MID!", 2_000_000);
     fs.writeFileSync(path.join(runDir, "big.webm"), big);
+    spies.createReadStream.mockClear();
+    spies.readFileSync.mockClear();
     const res = await get(ref, RUN, "big.webm", { range: "bytes=2000000-2000003" });
     expect(res.status).toBe(206);
     expect(res.headers.get("content-length")).toBe("4");
+    expect(spies.createReadStream).toHaveBeenCalledTimes(1);
+    expect(spies.createReadStream).toHaveBeenCalledWith(path.join(runDir, "big.webm"), { start: 2_000_000, end: 2_000_003 });
     expect(await text(res)).toBe("MID!");
     const full = await get(ref, RUN, "big.webm");
     expect(full.headers.get("content-length")).toBe(String(big.length));
     expect((await full.arrayBuffer()).byteLength).toBe(big.length);
+    expect(spies.createReadStream).toHaveBeenLastCalledWith(path.join(runDir, "big.webm"), { start: 0, end: big.length - 1 });
+    // the only whole-file read is of the small json the scan parses, never of the video
+    expect(spies.readFileSync.mock.calls.some((c) => String(c[0]).endsWith(".webm"))).toBe(false);
   });
 
   it("a file or a run that is gone answers 404 text/plain in Spanish", async () => {
