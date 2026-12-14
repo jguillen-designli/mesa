@@ -126,15 +126,21 @@ export type ShareOutcome =
 
 export type ShareDeps = {
   nav: ShareNav;
-  fetchFile: (onProgress: (pct: number | null) => void) => Promise<File>;
+  /** Reads the video; `signal` aborts the download when the button goes away. */
+  fetchFile: (onProgress: (pct: number | null) => void, signal: AbortSignal) => Promise<File>;
   title: string;
   now: () => number;
   /** `navigator.userActivation?.isActive`: undefined when the browser has no such API. */
   activation: () => boolean | undefined;
   onState: (state: ShareState) => void;
+  /** Runs `fn` after `ms`; returns the function that cancels it (setTimeout in the page, a manual one in tests). */
+  timeout?: (fn: () => void, ms: number) => () => void;
 };
 
-export type ShareController = { tap: () => Promise<ShareOutcome | null>; state: () => ShareState };
+/** How long a share() call may stay pending (WebKit sometimes never settles it) before the button is usable again. */
+export const SHARE_TIMEOUT_MS = 10_000;
+
+export type ShareController = { tap: () => Promise<ShareOutcome | null>; state: () => ShareState; dispose: () => void };
 
 const errorName = (e: unknown): unknown => (e as { name?: unknown } | null)?.name;
 const errorMessage = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
@@ -171,7 +177,7 @@ export function createShareController(deps: ShareDeps): ShareController {
     set({ type: "start" });
     let fetched: File;
     try {
-      fetched = await deps.fetchFile((pct) => set({ type: "progress", pct }));
+      fetched = await deps.fetchFile((pct) => set({ type: "progress", pct }), new AbortController().signal);
     } catch (e) {
       set({ type: "failed" });
       return { kind: "failed", stage: "download", message: errorMessage(e) };
@@ -187,6 +193,9 @@ export function createShareController(deps: ShareDeps): ShareController {
   };
   return {
     state: () => state,
+    dispose: () => {
+      throw new Error("not implemented");
+    },
     tap: async () => {
       const action = shareTapAction(state);
       if (action === "prepare") return prepare();
