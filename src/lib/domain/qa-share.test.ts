@@ -446,13 +446,13 @@ describe("no prefetch (criterion 12)", () => {
 // t127 review round 1: the activation is the window's, not the tap's; a card that goes away stops its download; a share() that
 // never settles does not lock the button.
 describe("the activation belongs to the window, the tap's own clock bounds it", () => {
-  it.fails("activation still true but the fetch took 6 s: nothing is shared, the button is ready", async () => {
+  it("activation still true but the fetch took 6 s: nothing is shared, the button is ready", async () => {
     const r = rig({ fetchMs: 6000 });
     const outcome = await createShareController(r.deps).tap();
     expect(outcome?.kind).toBe("ready");
     expect(r.share).not.toHaveBeenCalled();
   });
-  it.fails("two slow taps on two videos: neither opens a sheet for a tap that is not its own", async () => {
+  it("two slow taps on two videos: neither opens a sheet for a tap that is not its own", async () => {
     const a = rig({ fetchMs: 6000 });
     const b = rig({ fetchMs: 6000 });
     const [oa, ob] = await Promise.all([createShareController(a.deps).tap(), createShareController(b.deps).tap()]);
@@ -460,7 +460,7 @@ describe("the activation belongs to the window, the tap's own clock bounds it", 
     expect(a.share).not.toHaveBeenCalled();
     expect(b.share).not.toHaveBeenCalled();
   });
-  it.fails("another tap re-arms the window's activation during a slow fetch: still ready, the clock decides", async () => {
+  it("another tap re-arms the window's activation during a slow fetch: still ready, the clock decides", async () => {
     const gate = deferred<File>();
     const r = rig({ fetchFile: () => gate.promise });
     r.active.value = false;
@@ -474,7 +474,7 @@ describe("the activation belongs to the window, the tap's own clock bounds it", 
 });
 
 describe("leaving the page (dispose)", () => {
-  it.fails("aborts the download, and nothing is shared, announced or changed afterwards", async () => {
+  it("aborts the download, and nothing is shared, announced or changed afterwards", async () => {
     let signal!: AbortSignal;
     const r = rig({
       fetchFile: (_p, s) => {
@@ -491,7 +491,7 @@ describe("leaving the page (dispose)", () => {
     expect(r.share).not.toHaveBeenCalled();
     expect(r.states).toHaveLength(seen);
   });
-  it.fails("a file that arrives after dispose is not shared and gives no ready toast", async () => {
+  it("a file that arrives after dispose is not shared and gives no ready toast", async () => {
     const gate = deferred<File>();
     const r = rig({ fetchFile: () => gate.promise });
     const c = createShareController(r.deps);
@@ -501,7 +501,7 @@ describe("leaving the page (dispose)", () => {
     expect(await p).toBeNull();
     expect(r.share).not.toHaveBeenCalled();
   });
-  it.fails("a share() pending at dispose resolves to nothing and leaves its timer cancelled", async () => {
+  it("a share() pending at dispose resolves to nothing and leaves its timer cancelled", async () => {
     const r = rig({ share: () => new Promise<void>(() => {}) });
     const c = createShareController(r.deps);
     const p = c.tap();
@@ -513,7 +513,7 @@ describe("leaving the page (dispose)", () => {
 });
 
 describe("a share() that never settles (WebKit)", () => {
-  it.fails("after the timeout the button is ready again, with no toast, and the next tap shares", async () => {
+  it("after the timeout the button is ready again, with no toast, and the next tap shares", async () => {
     let n = 0;
     const r = rig({ share: () => (n++ === 0 ? new Promise<void>(() => {}) : Promise.resolve()) });
     const c = createShareController(r.deps);
@@ -528,7 +528,7 @@ describe("a share() that never settles (WebKit)", () => {
     expect((await c.tap())?.kind).toBe("shared");
     expect(r.share).toHaveBeenCalledTimes(2);
   });
-  it.fails("a share() that settles in time cancels the timer; one that settles after the timeout changes nothing", async () => {
+  it("a share() that settles in time cancels the timer; one that settles after the timeout changes nothing", async () => {
     const sheet = deferred<void>();
     const r = rig({ share: () => sheet.promise });
     const c = createShareController(r.deps);
@@ -547,7 +547,7 @@ describe("a share() that never settles (WebKit)", () => {
 });
 
 describe("after the timeout (criteria 8 vs 20)", () => {
-  it.fails("a new tap may call share() again, and the old call settling late never moves the newer state back", async () => {
+  it("a new tap may call share() again, and the old call settling late never moves the newer state back", async () => {
     const old = deferred<void>();
     const newer = deferred<void>();
     let n = 0;
@@ -567,7 +567,7 @@ describe("after the timeout (criteria 8 vs 20)", () => {
     expect((await second)?.kind).toBe("shared");
     expect(c.state()).toEqual({ step: "ready" });
   });
-  it.fails("a late rejection of the old call gives no toast and the browser's refusal of the new one shows the share toast", async () => {
+  it("a late rejection of the old call gives no toast and the browser's refusal of the new one shows the share toast", async () => {
     let n = 0;
     const old = deferred<void>();
     const r = rig({
@@ -588,7 +588,7 @@ describe("after the timeout (criteria 8 vs 20)", () => {
 });
 
 describe("the toasts", () => {
-  it.fails("the ready toast matches the ready label and spells vídeo like the card", () => {
+  it("the ready toast matches the ready label and spells vídeo like the card", () => {
     expect(shareToast({ kind: "ready", file: mp4 })).toBe("Vídeo listo · toca para compartir");
   });
 });

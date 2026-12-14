@@ -6,7 +6,7 @@
 // and mesa_token cookies of an installed iOS app), Descargar saves it, Compartir opens the share sheet (one tap when the video loads within the tap's
 // activation, else a visible ready state and a second tap), and a scenario seeks the inline video. A run without a video keeps
 // "Solo en el Mac".
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useToast } from "@/components/ui/interactive";
 import { isMacHostname, mmss, qaDownloadName, qaDownloadUrl, qaFileUrl, qaShareTitle, qaVideoType, runDateLabel, verdictLabel, type QaRun } from "@/lib/domain/qa";
 import { canShareVideo, createShareController, fetchVideoFile, shareLabel, shareToast, type ShareController, type ShareState } from "@/lib/domain/qa-share";
@@ -142,9 +142,10 @@ export function QaRunCard({ ticketRef, run, onMac, onReveal, readOnly }: { ticke
 
 /**
  * Compartir (t127): one tap when the video loads within the tap's user activation, else a visible ready state and a second tap.
- * The tap reads the video into memory with progress ("Preparando… 45 %") and opens the share sheet right away when the activation
- * is still valid; otherwise the button reads "Listo · toca para compartir" and the next tap calls navigator.share({ files }) first
- * thing, with the cached File. This only wires the pure controller in qa-share.ts (every rule and the tap guard live there); each
+ * The tap reads the video into memory with progress ("Preparando… 45 %") and opens the share sheet right away when the tap's own
+ * clock (under 4 s) and the window's activation allow it; otherwise the button reads "Listo · toca para compartir" and the next tap
+ * calls navigator.share({ files }) first thing, with the cached File. Unmounting aborts the download; a share() pending for 10 s
+ * is given up so the button works again. This only wires the pure controller in qa-share.ts (every rule and the tap guard live there); each
  * button owns one controller, so two videos on a page never share state or File. Shown only when this browser can share a file of
  * the video's type. Nothing is fetched before a tap. The fetch runs in the page, not in a new tab: an installed iOS app has a
  * cookie jar of its own.
@@ -160,16 +161,22 @@ function ShareButton({ ticketRef, run, file }: { ticketRef: string; run: QaRun; 
   );
   const [state, setState] = useState<ShareState>({ step: "idle" });
   const controller = useRef<ShareController | null>(null);
+  // The card went away: abort the download and let nothing share, toast or set state for it.
+  useEffect(() => () => controller.current?.dispose(), []);
   if (!canShare) return null;
   const tap = async () => {
     // Made on the first tap (the browser's navigator does not exist while rendering on the server).
     controller.current ??= createShareController({
       nav: navigator,
-      fetchFile: (onProgress) => fetchVideoFile(qaFileUrl(ticketRef, run.run, file), name, type, onProgress),
+      fetchFile: (onProgress, signal) => fetchVideoFile(qaFileUrl(ticketRef, run.run, file), name, type, onProgress, fetch, signal),
       title: qaShareTitle(ticketRef, run.date),
       now: () => Date.now(),
       activation: () => navigator.userActivation?.isActive,
       onState: setState,
+      timeout: (fn, ms) => {
+        const id = window.setTimeout(fn, ms);
+        return () => window.clearTimeout(id);
+      },
     });
     const outcome = await controller.current.tap();
     const text = outcome ? shareToast(outcome) : null;
