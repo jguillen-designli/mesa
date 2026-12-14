@@ -5,8 +5,8 @@
 // be the first thing the second tap does. The fetch runs inside the page (not in a new tab) because an installed iOS PWA has
 // a cookie jar of its own: the Access and mesa_token cookies are the page's.
 
-export type ShareState = { step: "idle" } | { step: "preparing"; pct: number | null } | { step: "ready" };
-export type ShareEvent = { type: "start" } | { type: "progress"; pct: number | null } | { type: "done" } | { type: "failed" };
+export type ShareState = { step: "idle" } | { step: "preparing"; pct: number | null } | { step: "ready" } | { step: "sharing" };
+export type ShareEvent = { type: "start" } | { type: "progress"; pct: number | null } | { type: "sharing" } | { type: "done" } | { type: "failed" };
 /** The part of `navigator` this uses; both members are missing in browsers that cannot share files. */
 export type ShareNav = { canShare?: (data: ShareData) => boolean; share?: (data: ShareData) => Promise<void> };
 
@@ -89,6 +89,8 @@ export function shareReducer(state: ShareState, event: ShareEvent): ShareState {
       return { step: "preparing", pct: null };
     case "progress":
       return state.step === "preparing" ? { step: "preparing", pct: event.pct } : state;
+    case "sharing":
+      throw new Error("not implemented");
     case "done":
       return { step: "ready" };
     case "failed":
@@ -100,4 +102,34 @@ export function shareReducer(state: ShareState, event: ShareEvent): ShareState {
 export function shareLabel(state: ShareState): string {
   if (state.step !== "preparing") return "Compartir";
   return state.pct === null ? "Preparando…" : `Preparando… ${state.pct} %`;
+}
+
+/** How long a tap's user activation is assumed to last when the browser has no `navigator.userActivation` (iOS keeps about 5 s). */
+export const ACTIVATION_WINDOW_MS = 4000;
+
+export type ShareOutcome =
+  | { kind: "shared"; file: File }
+  | { kind: "cancelled"; file: File }
+  | { kind: "ready"; file: File }
+  | { kind: "failed"; stage: "download"; message: string }
+  | { kind: "failed"; stage: "share"; file: File; message: string };
+
+export type ShareDeps = {
+  nav: ShareNav;
+  fetchFile: (onProgress: (pct: number | null) => void) => Promise<File>;
+  title: string;
+  now: () => number;
+  /** `navigator.userActivation?.isActive`: undefined when the browser has no such API. */
+  activation: () => boolean | undefined;
+  onState: (state: ShareState) => void;
+};
+
+export type ShareController = { tap: () => Promise<ShareOutcome | null>; state: () => ShareState };
+
+export function createShareController(_deps: ShareDeps): ShareController {
+  throw new Error("not implemented");
+}
+
+export function shareToast(_outcome: ShareOutcome): string | null {
+  throw new Error("not implemented");
 }
