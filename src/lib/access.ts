@@ -15,6 +15,7 @@
 // value is not what Next would have filled in for a direct loopback connection.
 
 import { verifyAccessJwt, type CfAccessConfig, type CfRefusal, type CfVerdict } from "./cf-access";
+import { QA_VIDEO_FILE_RE } from "./domain/qa";
 
 export const COOKIE = "mesa_token";
 
@@ -55,9 +56,25 @@ const LOCAL_ONLY_PREFIXES = ["/api/pairing"];
 /** Local-only routes with an id in the middle: "Abrir carpeta" launches Explorer on this PC (t87), so never from the phone. */
 const LOCAL_ONLY_PATTERNS = [
   /^\/api\/salidas\/[^/]+\/files\/[^/]+\/folder\/?$/,
-  // t123: a ticket's QA recordings (files under ~/Movies) and "Ver en Finder" never leave this PC.
-  /^\/api\/tickets\/[^/]+\/qa\/[^/]+\/[^/]+\/?$/,
 ];
+
+/**
+ * A ticket's QA run (t123): its files under ~/Movies and "Ver en Finder" (.../reveal). Local only, except the run's video
+ * files (t124): see qaRemoteVideo.
+ */
+const QA_RUN_PATH = /^\/api\/tickets\/[^/]+\/qa\/[^/]+\/[^/]+\/?$/;
+const QA_VIDEO_PATH = /^\/api\/tickets\/[^/]+\/qa\/[^/]+\/([^/]+)$/;
+/**
+ * The one thing under /qa/<run>/ the paired phone may fetch: a path whose last segment is a lowercase .mp4 or .webm name
+ * (no trailing slash). It is tested on the raw path, so a percent-encoded name ("index%2Ehtml", "walk%2Emp4") is not a video
+ * here and stays local only; the route tests the decoded name again.
+ */
+const qaRemoteVideo = (path: string): boolean => {
+  const file = QA_VIDEO_PATH.exec(path)?.[1];
+  return file !== undefined && QA_VIDEO_FILE_RE.test(file);
+};
+const localOnly = (path: string): boolean =>
+  LOCAL_ONLY_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`)) || LOCAL_ONLY_PATTERNS.some((re) => re.test(path)) || (QA_RUN_PATH.test(path) && !qaRemoteVideo(path));
 
 export interface HeaderReader {
   get(name: string): string | null;
@@ -144,7 +161,7 @@ export async function decideAccess(input: AccessInput, env: AccessEnv, verify: V
   if (!verdict.ok) {
     return { allow: false, status: 403, why: verdict.reason, message: "Forbidden: sign in through Cloudflare Access." };
   }
-  if (LOCAL_ONLY_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`)) || LOCAL_ONLY_PATTERNS.some((re) => re.test(path))) {
+  if (localOnly(path)) {
     return { allow: false, status: 403, why: "local_only", message: "Forbidden: only from the PC Mesa runs on." };
   }
   if (PUBLIC_PATHS.has(path)) return { allow: true, reason: "public" };

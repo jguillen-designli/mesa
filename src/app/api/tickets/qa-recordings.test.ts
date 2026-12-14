@@ -59,8 +59,10 @@ afterEach(() => {
   fs.rmSync(outside, { recursive: true, force: true });
 });
 
-const get = (idOrRef: string, run: string, file: string, headers: Record<string, string> = {}) =>
-  GET(new Request(`http://localhost:8790/api/tickets/${idOrRef}/qa/${run}/${file}`, { headers: { ...LOCAL, ...headers } }), { params: Promise.resolve({ id: idOrRef, run, file }) });
+const get = (idOrRef: string, run: string, file: string, headers: Record<string, string> = {}, query = "") =>
+  GET(new Request(`http://localhost:8790/api/tickets/${idOrRef}/qa/${run}/${file}${query}`, { headers: { ...LOCAL, ...headers } }), { params: Promise.resolve({ id: idOrRef, run, file }) });
+/** A request as the tunnel delivers it: not from this Mac. The proxy (src/lib/access.ts) already checked both keys. */
+const TUNNEL = { host: "mesa.example.com", "cf-access-jwt-assertion": "x", "cf-connecting-ip": "203.0.113.9" };
 const reveal = (idOrRef: string, run: string, headers: Record<string, string> = LOCAL) =>
   REVEAL(new Request(`http://localhost:8790/api/tickets/${idOrRef}/qa/${run}/reveal`, { method: "POST", headers }), { params: Promise.resolve({ id: idOrRef, run }) });
 const text = async (res: Response) => Buffer.from(await res.arrayBuffer()).toString();
@@ -218,11 +220,125 @@ describe("GET /api/tickets/:id/qa/:run/:file", () => {
   it("refuses anything that does not come from this Mac: no Host, a tunnel's headers, a forwarded address", async () => {
     const forged: Record<string, string>[] = [{ host: "mesa.example.com" }, { "cf-connecting-ip": "203.0.113.9" }, { "x-forwarded-for": "203.0.113.9" }, { "cf-access-jwt-assertion": "x" }];
     for (const headers of forged) {
-      const res = await get(ref, RUN, "walk.webm", headers);
+      const res = await get(ref, RUN, "index.html", headers);
       expect(res.status, JSON.stringify(headers)).toBe(403);
     }
-    const noHost = await GET(new Request("http://x/api/tickets/a/qa/b/c"), { params: Promise.resolve({ id: ref, run: RUN, file: "walk.webm" }) });
+    const noHost = await GET(new Request("http://x/api/tickets/a/qa/b/c"), { params: Promise.resolve({ id: ref, run: RUN, file: "index.html" }) });
     expect(noHost.status).toBe(403);
+  });
+});
+
+describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)", () => {
+  beforeEach(() => {
+    fs.writeFileSync(path.join(runDir, "walk.mp4"), "abcdefghij");
+  });
+
+  it("serves the .mp4 as video/mp4 with the same safe headers and no CSP", async () => {
+    const res = await get(ref, RUN, "walk.mp4");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("video/mp4");
+    expect(res.headers.get("content-length")).toBe("10");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-disposition")).toMatch(/^inline/);
+    expect(res.headers.get("content-security-policy")).toBeNull();
+    expect(await text(res)).toBe("abcdefghij");
+  });
+
+  it("streams the .mp4 by Range: 206 with content-range, and 416 past the end", async () => {
+    const part = await get(ref, RUN, "walk.mp4", { range: "bytes=2-5" });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(part.headers.get("content-type")).toBe("video/mp4");
+    expect(await text(part)).toBe("cdef");
+    const past = await get(ref, RUN, "walk.mp4", { range: "bytes=10-" });
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe("bytes */10");
+  });
+
+  it("?download=1 on a video sets content-disposition attachment named <ref>-<run>.<ext>", async () => {
+    const mp4 = await get(ref, RUN, "walk.mp4", {}, "?download=1");
+    expect(mp4.status).toBe(200);
+    expect(mp4.headers.get("content-disposition")).toBe(`attachment; filename="${ref}-${RUN}.mp4"`);
+    expect(mp4.headers.get("content-type")).toBe("video/mp4");
+    expect(mp4.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await text(mp4)).toBe("abcdefghij");
+    const webm = await get(ref, RUN, "walk.webm", {}, "?download=1");
+    expect(webm.headers.get("content-disposition")).toBe(`attachment; filename="${ref}-${RUN}.webm"`);
+    // a download keeps Range, so a resumed download works
+    const part = await get(ref, RUN, "walk.mp4", { range: "bytes=0-3" }, "?download=1");
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-disposition")).toMatch(/^attachment/);
+  });
+
+  it("?download=1 is honoured for videos only: html and json stay inline, and any other value stays inline", async () => {
+    for (const file of ["index.html", "scenarios.json"]) {
+      const res = await get(ref, RUN, file, {}, "?download=1");
+      expect(res.headers.get("content-disposition"), file).toBe(`inline; filename="${file}"`);
+    }
+    expect((await get(ref, RUN, "index.html", {}, "?download=1")).headers.get("content-security-policy")).toBe(CSP);
+    for (const query of ["", "?download=0", "?download=true", "?download=", "?download=1x"]) {
+      const res = await get(ref, RUN, "walk.mp4", {}, query);
+      expect(res.headers.get("content-disposition"), query).toBe('inline; filename="walk.mp4"');
+    }
+  });
+
+  it("the mp4 follows the same exact-name rule: a .part, an upper case name, a symlink out and a gone file are the same 404", async () => {
+    fs.writeFileSync(path.join(runDir, "walk.mp4.part"), "half");
+    fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
+    fs.symlinkSync(path.join(outside, "secret.mp4"), path.join(runDir, "leak.mp4"));
+    expect((await get(ref, RUN, "walk.mp4")).status).toBe(200);
+    for (const file of ["walk.mp4.part", "Walk.mp4", "WALK.MP4", "leak.mp4", "gone.mp4"]) {
+      const res = await get(ref, RUN, file);
+      expect(res.status, file).toBe(404);
+      expect(await text(res), file).toBe(GONE);
+    }
+  });
+
+  it("a symlink inside the run folder is a 404 on the Mac and through the tunnel, never index.html served as video/mp4", async () => {
+    fs.symlinkSync("index.html", path.join(runDir, "alias.mp4"));
+    fs.symlinkSync("index.html", path.join(runDir, "alias.webm"));
+    fs.symlinkSync("walk.mp4", path.join(runDir, "copy.mp4"));
+    fs.symlinkSync("walk.webm", path.join(runDir, "copy.webm"));
+    for (const headers of [{}, TUNNEL]) {
+      for (const file of ["alias.mp4", "alias.webm", "copy.mp4", "copy.webm"]) {
+        const res = await get(ref, RUN, file, headers);
+        expect(res.status, file).toBe(404);
+        expect(await text(res), file).toBe(GONE);
+      }
+    }
+    expect((await get(ref, RUN, "walk.mp4", TUNNEL)).status).toBe(200);
+  });
+
+  it("the file route answers GET only: nothing else is exported, so a write or a delete is a 405", async () => {
+    const mod = (await import("@/app/api/tickets/[id]/qa/[run]/[file]/route")) as Record<string, unknown>;
+    expect(Object.keys(mod).filter((k) => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(k))).toEqual(["GET"]);
+  });
+
+  it("through the tunnel the route serves a .mp4 and a .webm (the proxy already checked both keys)", async () => {
+    for (const file of ["walk.mp4", "walk.webm"]) {
+      const res = await get(ref, RUN, file, TUNNEL);
+      expect(res.status, file).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+    const part = await get(ref, RUN, "walk.mp4", TUNNEL, "?download=1");
+    expect(part.headers.get("content-disposition")).toBe(`attachment; filename="${ref}-${RUN}.mp4"`);
+    const range = await get(ref, RUN, "walk.mp4", { ...TUNNEL, range: "bytes=2-5" });
+    expect(range.status).toBe(206);
+  });
+
+  it("through the tunnel anything else is 403 local_only, decided on the decoded name, before the file is looked up", async () => {
+    fs.writeFileSync(path.join(runDir, "other.html"), "<html>other</html>");
+    // the decoded name is what the route gets as the [file] param: "index%2Ehtml" arrives here as "index.html"
+    for (const file of ["index.html", "Index.html", "other.html", "scenarios.json", ".last-run.json", "walk.mp4.part", "walk.MP4", "notes.txt", "gone.html", "..", "a/walk.mp4"]) {
+      const res = await get(ref, RUN, file, TUNNEL);
+      expect(res.status, file).toBe(403);
+      expect(((await res.json()) as { error: { code: string } }).error.code, file).toBe("local_only");
+    }
+    // a video that is gone is a 404 like on the Mac, not a 403 (it is a video name)
+    expect((await get(ref, RUN, "gone.mp4", TUNNEL)).status).toBe(404);
   });
 });
 

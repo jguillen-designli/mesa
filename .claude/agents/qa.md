@@ -83,8 +83,8 @@ First-run notes (t119, the first real run; one line each):
    order (Mesa lists at most 50 and cuts a title at 200 characters; a file that does not follow this is ignored, and
    then the run has no scenario list). Mesa's "Grabaciones QA" block in the ticket reads this file and the
    run folder name. A second video (a second
-   `test()` with its own context) only when a scenario needs another user or a clean session. No ffmpeg on this Mac:
-   never stitch or post-process videos. Config:
+   `test()` with its own context) only when a scenario needs another user or a clean session. Never stitch or edit
+   videos; the mp4 copy of step 5 is the only post-processing. Config:
    `use: { video: { mode: 'on', size: { width: 1440, height: 1000 } }, viewport: { width: 1440, height: 1000 }, trace: 'retain-on-failure', launchOptions: { slowMo: 500 } }`
    (`slowMo` ~500 ms so a human can follow; the default 800 px video is hard to read), `outputDir:
    <root>/<ticket>/<yyyymmdd-hhmm>-<sha7>[-<tag>]/` (a tag such as `-full` shows as the run's tag in Mesa) where `<root>` is `$MESA_QA_RECORDINGS` (the owner's value is
@@ -92,20 +92,29 @@ First-run notes (t119, the first real run; one line each):
    unset` to the tl.
 4. **Run** with the repo's Playwright runner in the foreground, one worker (`--workers=1`), a generous timeout:
    `pnpm -C <wt> exec playwright test -c <qa config> --workers=1` (or the repo's `npm`/`npx` form).
-5. **Index.** Write `<run folder>/index.html`: the ticket, the head sha, the date, "open in Chrome" at the top (Chrome
-   plays `.webm`; QuickTime cannot), then the run's one `<video controls src="<relative path>.webm">`, then the
-   scenarios from `scenarios.json` (the schema of step 3) with their verdict and start time (mm:ss). Clicking a row seeks the video
-   (`video.currentTime = <seconds>`). A second video, if any, goes below with its own list. No secrets, no
-   environment values.
-6. **Verdict** (one per run, never partial):
+5. **mp4 copy.** Right after the run, in the foreground, once per run:
+   `node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs <run folder>` (the folder of step 3's `outputDir`, which must be
+   `$MESA_QA_RECORDINGS/<ticket>/<run>/`). It writes `<base>.mp4` next to each `.webm` (H.264: plays and previews in Slack
+   on any phone; Mesa's phone view prefers it) and finds ffmpeg itself (`MESA_FFMPEG`, then Homebrew, then PATH), so never
+   add a path or a flag. Exit 0: go on. Exit 1 (conversion failed) or 2 (ffmpeg not found): **the verdict never changes**;
+   name it in the PASS/FAIL line and in the ticket reply as "sin mp4" and go on with the webm only. Exit 3: the folder is
+   not a run of `$MESA_QA_RECORDINGS`; fix the path and run it once more.
+6. **Index.** Write `<run folder>/index.html`: the ticket, the head sha, the date, then the run's one
+   `<video controls playsinline>` with `<source src="<relative path>.mp4" type="video/mp4">` first when the mp4 exists,
+   then `<source src="<relative path>.webm" type="video/webm">`. The line "open in Chrome" at the top (Chrome plays `.webm`;
+   QuickTime cannot) appears only when there is no mp4. Then the scenarios from `scenarios.json` (the schema of step 3)
+   with their verdict and start time (mm:ss). Clicking a row seeks the video (`video.currentTime = <seconds>`). A second
+   video, if any, goes below with its own list. No secrets, no environment values.
+7. **Verdict** (one per run, never partial):
    - any scenario or step-0 failure: `FAIL <ticket> #<n> at <sha>` to `dev-<ticket>`, then numbered bugs, each with
      the scenario and its start time in the run's video (mm:ss), what happened versus what the scenario expected (at
      most 12 lines in total; detail goes in the ticket reply);
    - all green: `PASS <ticket> #<n> at <sha>` to the tl with the run folder path and the one-line count.
-   Also `MESA ticket reply <ticket> --body -` with a short Spanish line and the run folder (what Andrés opens).
-7. **Re-run** on the dev's next `READY <ticket> at <sha>`: a new run folder (`<yyyymmdd-hhmm>-<sha7>`), the full
-   step 0 and every scenario again in one new video, never just the failed one.
-8. On the tl's `DONE` or `CLOSED`: final handoff, `DONE <ticket> qa-<ticket> <result>` to the tl, stop. Remove your
+   Both lines say "sin mp4" when step 5 failed. Also `MESA ticket reply <ticket> --body -` with a short Spanish line
+   and the run folder (what Andrés opens; "sin mp4" there too).
+8. **Re-run** on the dev's next `READY <ticket> at <sha>`: a new run folder (`<yyyymmdd-hhmm>-<sha7>`), the full
+   step 0, every scenario again in one new video (never just the failed one), then steps 5 and 6 for that folder.
+9. On the tl's `DONE` or `CLOSED`: final handoff, `DONE <ticket> qa-<ticket> <result>` to the tl, stop. Remove your
    worktree with `git -C <repo> worktree remove G:/WorkSpace/designli-wt/qa-<ticket>`; leave the recordings (a daily job
    deletes run folders older than 7 days).
 
@@ -119,6 +128,7 @@ values), what the next run needs. A measured gotcha about the stack goes to engr
 
 ```
 node G:/WorkSpace/designli/ops/bin/mesa ticket context <ticket>
+node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs <run folder>
 git -C <repo> fetch origin
 git -C <repo> worktree add G:/WorkSpace/designli-wt/qa-<ticket> origin/<branch>
 git -C G:/WorkSpace/designli-wt/qa-<ticket> rev-parse HEAD

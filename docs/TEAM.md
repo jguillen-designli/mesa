@@ -203,7 +203,9 @@ own worktree of the PR branch: **step 0** runs the new tests at the red sha (exp
 `webServer`, the project's one shared local Postgres), **one video per run, with every scenario in it** (one spec walks
 the scenarios in order, each in a `test.step`, with an on-page caption at each start; a second video only when a scenario
 needs another user or a clean session), into `$MESA_QA_RECORDINGS/<ref>/<yyyymmdd-hhmm>-<sha7>/` (Andrés's value:
-`~/Movies/mesa-qa`, kept 7 days, never on GitHub or in attachments) with an `index.html` for Chrome (the video, then the
+`~/Movies/mesa-qa`, kept 7 days, never on GitHub or in attachments) with an `.mp4` copy of the video made by
+`scripts/qa-mp4.mjs` (a failed conversion never changes the verdict: the PASS/FAIL line says "sin mp4"; Mesa's phone view
+plays, downloads and shares it) and an `index.html` (the video, then the
 scenarios with verdict and start time; a click on a row seeks the video) → `FAIL` to the dev (numbered bugs, each with
 its scenario and start time in the video, one push, `READY`, a new qa run) or `PASS` to the tl → `NEED reviewer` for the code (`PASS`, or `FAIL` → one push → qa runs the
 new head again) → tl checks every criterion → Andrés watches the video and approves the branch's merge in Mesa → the

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ALLOW, ENV, hookEntries, install, mergeSettings, SANDBOX_ENV, statusLineEntry } from "../install-team.mjs";
+import { ALLOW, ENV, allowRules, hookEntries, install, mergeSettings, SANDBOX_ENV, statusLineEntry } from "../install-team.mjs";
 
 const hooks = hookEntries("G:/WorkSpace/designli/ops", "C:/node.exe");
 
@@ -35,6 +35,15 @@ test("merge keeps existing keys and adds every Mesa hook once", () => {
 
 test("allow list opens attachments (t41): Slack files and Basecamp uploads", () => {
   for (const t of ["mcp__claude_ai_Slack__slack_read_file", "mcp__basecamp__get_upload", "mcp__basecamp__download_file"]) assert.ok(ALLOW.includes(t), t);
+});
+
+test("allow list lets qa make the mp4 copy (t124): the repo's own scripts/qa-mp4.mjs, Bash only", () => {
+  assert.ok(ALLOW.includes("Bash(node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs *)"));
+  assert.ok(allowRules("/Users/x/mesa").includes("Bash(node /Users/x/mesa/scripts/qa-mp4.mjs *)"));
+  assert.equal(ALLOW.filter((r) => r.includes("qa-mp4")).length, 1);
+  const { settings, added } = mergeSettings({}, { hooks, env: ENV, allow: ALLOW });
+  assert.ok(settings.permissions.allow.includes("Bash(node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs *)"));
+  assert.ok(added.includes("permissions.allow: Bash(node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs *)"));
 });
 
 test("merge without --allow touches no permissions", () => {
