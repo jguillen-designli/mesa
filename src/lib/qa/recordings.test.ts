@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listAllQaRuns, listQaRuns, openRunFile, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
+import { listAllQaRuns, listQaRuns, openFlags, openRunFile, parseRange, qaRoot, resolveRunFile, resolveRunTarget } from "./recordings";
 
 let root: string;
 let outside: string;
@@ -626,4 +626,17 @@ describe("openRunFile (t126)", () => {
       expect(w.fds.filter(isOpen)).toEqual([]);
     });
   }
+});
+
+describe("open flags (t126)", () => {
+  const C = { O_RDONLY: 0, O_NOFOLLOW: 256, O_NONBLOCK: 4 };
+  it.fails("are read-only, no-follow and non-blocking", () => {
+    expect(openFlags(C)).toBe(0 | 256 | 4);
+    expect(openFlags(fs.constants)! & fs.constants.O_NONBLOCK).toBe(fs.constants.O_NONBLOCK);
+  });
+  it.fails("are null when O_NOFOLLOW or O_NONBLOCK is missing, so a file is refused instead of opened without it (a FIFO would block the event loop)", () => {
+    expect(openFlags({ O_RDONLY: 0, O_NOFOLLOW: 256 })).toBeNull();
+    expect(openFlags({ O_RDONLY: 0, O_NONBLOCK: 4 })).toBeNull();
+    expect(openFlags({ O_RDONLY: 0 })).toBeNull();
+  });
 });

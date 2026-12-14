@@ -541,6 +541,30 @@ describe("GET /api/tickets/:id/qa/:run/:file opens once and checks the descripto
     await allClosed();
   });
 
+  it.fails("a HEAD request answers the headers with no body and closes its descriptor, with or without a Range, on the Mac and through the tunnel", async () => {
+    // Next answers HEAD by calling GET and throwing the body away without cancelling it: the route must not open a stream for it
+    fs.writeFileSync(path.join(runDir, "big.mp4"), Buffer.alloc(128 * 1024, 7));
+    const head = (headers: Record<string, string>) =>
+      GET(new Request(`http://localhost:8790/api/tickets/${ref}/qa/${RUN}/big.mp4`, { method: "HEAD", headers: { ...LOCAL, ...headers } }), { params: Promise.resolve({ id: ref, run: RUN, file: "big.mp4" }) });
+    for (const extra of [{}, TUNNEL]) {
+      const whole = await head(extra);
+      expect(whole.status).toBe(200);
+      expect(whole.headers.get("content-length")).toBe(String(128 * 1024));
+      expect(whole.headers.get("content-type")).toBe("video/mp4");
+      expect(whole.headers.get("accept-ranges")).toBe("bytes");
+      expect(whole.headers.get("cache-control")).toBe("private, no-store");
+      expect(whole.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(whole.body).toBeNull();
+      const part = await head({ ...extra, range: "bytes=10-19" });
+      expect(part.status).toBe(206);
+      expect(part.headers.get("content-length")).toBe("10");
+      expect(part.headers.get("content-range")).toBe(`bytes 10-19/${128 * 1024}`);
+      expect(part.body).toBeNull();
+    }
+    expect(opened.size).toBe(4);
+    await allClosed();
+  });
+
   it("the descriptor is closed when the response body is cancelled mid-stream", async () => {
     fs.writeFileSync(path.join(runDir, "big.mp4"), Buffer.alloc(3 * 1024 * 1024, 7));
     const res = await get(ref, RUN, "big.mp4");

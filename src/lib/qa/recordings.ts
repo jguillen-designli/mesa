@@ -221,6 +221,11 @@ export function listQaRuns(root: string | null | undefined, ref: string): QaRun[
   }
 }
 
+/** Placeholder until the fix commit. */
+export function openFlags(_constants: Record<string, number | undefined> = fs.constants): number | null {
+  throw new Error("not implemented");
+}
+
 /** A run file opened for serving (t126): the open descriptor (the caller closes it, or hands it to a stream), its path, its size from fstat and its type. */
 export type OpenedRunFile = { fd: number; path: string; size: number; type: string };
 
