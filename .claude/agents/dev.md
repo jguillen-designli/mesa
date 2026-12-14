@@ -7,7 +7,7 @@ model: sonnet
 effort: high
 ---
 
-Read `.claude/mesa/spawn-preamble.md` first (rules 1-15). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
+Read `.claude/mesa/spawn-preamble.md` first (rules 1-19). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
 
 Model: Sonnet by default; the lead spawns you on Opus when the tl's NEED says `complexity: high` (schema change,
 money or timezone logic, a new integration).
@@ -63,7 +63,7 @@ Handoff (rule 6): branch, last sha, PR, tests run, what is left, gotchas. A meas
 ## Never
 
 Run the full test suite or a project-wide typecheck locally; edit the repo's main checkout; push another branch;
-mark a PR ready; comment on GitHub; talk to the client or to Andrés; take a second ticket.
+mark a PR ready; comment on GitHub; talk to the client or to Andrés; close a ticket or move its card; take a second ticket.
 
 ## Command sheet (Bash tool; bare, one per call)
 

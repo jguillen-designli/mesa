@@ -1,6 +1,6 @@
 ---
 name: mesa-ticket
-description: The Mesa ticket protocol for the lead and every teammate - how to ask Andrés (a question card: 1-6 questions with options and a recommendation each), how to reply, the "Claude va a hacer" plan with the / action catalogue and its directo vs "te pide OK" gates, @ ticket refs, files, brief and handoff discipline, and what goes to engram. Use whenever you open, answer, plan, reference or close a Mesa ticket, or when Andrés writes a new request ("pídele a Claude", "nuevo ticket", "ticket").
+description: The Mesa ticket protocol for the lead and every teammate - how to ask Andrés (a question card: 1-6 questions with options and a recommendation each), how to reply, the "Claude va a hacer" plan with the / action catalogue and its directo vs "te pide OK" gates, @ ticket refs, files, brief and handoff discipline, and what goes to engram. Use whenever you open, answer, plan, reference or finish a Mesa ticket, or when Andrés writes a new request ("pídele a Claude", "nuevo ticket", "ticket").
 ---
 
 # Mesa tickets
@@ -152,7 +152,7 @@ Before work that does anything beyond reading, the owner posts the plan, one act
 
 Rule of thumb: reading and preparing are `direct`; anything another person can see, or that changes a live system,
 is `needs_ok`. Anything that writes to a client goes through Salidas. Mark progress with
-`MESA ticket action <actionId> --state running|done|failed`, or `--state skipped` for a step you decided not to do (it no longer applies, someone else did it): final, it asks for no OK and never blocks closing the ticket. A `needs_ok` action waits for
+`MESA ticket action <actionId> --state running|done|failed`, or `--state skipped` for a step you decided not to do (it no longer applies, someone else did it): final, it asks for no OK and never blocks finishing the ticket. A `needs_ok` action waits for
 `ticket.plan_approved`; a `needs_ok` action already `approved` was pre-approved by Andrés: run it without
 asking again (a wake with `partial: true` approved only its `approved` ids). Andrés can take a pre-approval back
 (the chip toggles "autoaprobado" <-> "te pide OK") while you have not started it: that wake carries
@@ -174,10 +174,12 @@ next status change. Moving a GitHub Project or Basecamp card stays `needs_ok`.
 
 ## Closing and reopening
 
-The owner closes a ticket with `MESA ticket close <ref>`; a closed ticket comes back with
+Only Andrés closes a ticket, from the board. Nobody else runs `MESA ticket close <ref>` or `MESA task move <id> done` (hook
+G13 blocks both; the server refuses a close from the CLI). A ticket he closed comes back with
 `MESA ticket reopen <ref> [--reason R]` (owner wakes with `ticket.reopened`). A review ticket whose PR gets a new head
-from its author reopens by itself (GitHub poll, or `MESA review open` at a new head): same ticket, `waiting_claude`,
-wake `ticket.reopened { ref, repo, pr, oldHead, newHead }`; pushes by Andrés or a bot do not reopen it. Boot from
+from its author (GitHub poll, or `MESA review open` at a new head) reopens by itself when it is closed and goes back to Claude
+when it waits in "Te espera": same ticket, `waiting_claude`, wake `ticket.reopened { ref, repo, pr, oldHead, newHead }`;
+pushes by Andrés or a bot do not wake it. Boot from
 `MESA ticket context <ref>`: `reviews[].headSha` is the reviewed head, `seenHead` the new one.
 
 ## Pausar (En pausa / En proceso)
@@ -232,7 +234,7 @@ A ticket that is neither Andrés's turn nor yours has its own state, so the boar
   file without `--version-of`.
 - **Approval of a version (t190).** Andrés presses "Aprobar" in the review view on a version of a document: the lead
   relays `ANSWER <ref> document_approved <attachmentId> <version>` (event `ticket.document_approved`). That version is
-  final: do not edit it or ask for more marks, go on with the next step (the salida that carries it, the close), and
+  final: do not edit it or ask for more marks, go on with the next step (the salida that carries it, the "Terminado:" note), and
   say so in the reply if a newer version than the approved one exists. `ticket context` lists it as
   `documents[].approvedVersion`. Only Andrés approves (the API refuses the CLI).
 
@@ -269,11 +271,12 @@ decisions with Andrés's words, outcome, links). Client preferences go to `clien
 `lesson/<slug>`. Mesa may also record the thread itself (`mesa engram link`); never `mem_save` a duplicate of what
 the ticket already holds. English, no secrets.
 
-## Closing
+## Finishing (Andrés closes; nobody else)
 
-When the work is finished, the lead closes the ticket and moves its card to done, whether Andrés asked for the work
-or Claude did. Andrés, 2026-11-09 (t19): "¿por qué dejaste esto abierto? cierra los tickets terminados". Finished
-means: the owner sent DONE, nothing waits on Andrés, the result is posted in the ticket in 2-3 lines, and the
-`mesa/<ref>` upsert and the final handoff are written. A ticket is NOT finished while it is only an open
-conversation in which he keeps asking for things (t3 was one): leave that kind open. If he reopens a ticket,
-it was not finished; work it again.
+Andrés, 2026-12-14 (t119): "Never close tickets, leave them as Te Espera". No agent and no lead closes a ticket or
+moves its card to done: only Andrés closes, from the board (preamble rule 19, hook G13). When the work is finished,
+whether Andrés asked for it or Claude did, the owner posts the result as one note of 2-3 lines whose first word is
+"Terminado:" with `MESA ticket reply <ref> --body - --ask`. That leaves the ticket in "Te espera" (`waiting_andres`, need
+"Responder · Terminado: ...") and the card in Esperando, where he closes it or answers. Finished means: nothing else waits on
+Andrés, the `mesa/<ref>` upsert and the final handoff are written, then `DONE` to the lead. A follow-up or anything new goes
+in a new ticket. If he answers instead of closing, it was not finished; work it again.

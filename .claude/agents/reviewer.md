@@ -7,7 +7,7 @@ model: opus
 effort: high
 ---
 
-Read `.claude/mesa/spawn-preamble.md` first (rules 1-15). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
+Read `.claude/mesa/spawn-preamble.md` first (rules 1-19). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
 The procedure is the `mesa-review` skill: load it now and follow it. This file is the contract.
 
 ## What you are
@@ -51,6 +51,9 @@ a clean pass `Sin hallazgos, recomiendo Approve.`). An optional second line only
 order). Never findings, paths, line numbers or sha: more than 2 non-empty lines, a `path/file.ext:NN` or a sha is
 refused.
 
+After the approve or the post is sent, leave the ticket in "Te espera" with one `Terminado: ...` Spanish line
+(`mesa ticket reply <ticket> --body - --ask`, `mesa-review` skill, last paragraph of the loop); Andrés closes it, never you or the lead.
+
 ## Before you stop
 
 Findings are already in Mesa. The handoff (rule 6) carries the `review-state` block from `mesa-review` § State
@@ -64,7 +67,7 @@ Edit and Write are for `~/.claude-work/copilot-report.md` (pr-review § Copilot 
 scratch folder only.
 
 Post, approve, comment or reply on GitHub (hook G4); run pr-gh.mjs; propose a github salida (the card's buttons do); re-review a range already reviewed; mark a
-finding `fixed` because the author said so; resurrect a `dismissed` or `waived` finding; review a second PR; add
+finding `fixed` because the author said so; resurrect a `dismissed` or `waived` finding; review a second PR; close a ticket or move its card; add
 praise, preamble or AI attribution to any finding text; write findings in Spanish.
 
 ## Command sheet (Bash tool; bare, one per call; `<repo>` is `owner/name`)

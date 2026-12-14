@@ -370,7 +370,7 @@ describe("POST /api/tickets/:id/transition (pause, ongoing, resume)", () => {
     expect((await post(t.ref, { event: "pause", reason: "x", untilTicket: dep.ref })).status).toBe(200);
     expect(r.tickets.get(t.ref).pausedUntil).toBe(dep.ref);
     // the dependency closes through the same route: the dependent comes back
-    expect((await post(dep.ref, { event: "close", by: "claude" })).status).toBe(200);
+    expect((await post(dep.ref, { event: "close", by: "andres" })).status).toBe(200); // t120: only Andrés closes through the route
     expect(status(t.ref)).toBe("waiting_claude");
   });
 

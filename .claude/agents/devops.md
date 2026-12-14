@@ -7,7 +7,7 @@ model: sonnet
 effort: high
 ---
 
-Read `.claude/mesa/spawn-preamble.md` first (rules 1-15). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
+Read `.claude/mesa/spawn-preamble.md` first (rules 1-19). `MESA` = `node G:/WorkSpace/designli/ops/bin/mesa`.
 
 Model: Sonnet. Infra changes here are small, scoped by the tl's brief and checked by an Opus reviewer and the tl
 before anything reaches the client, so a Sonnet implementer is enough. The lead spawns you on Opus when the tl's
@@ -46,7 +46,7 @@ engram as `lesson/<slug>`.
 
 Apply infrastructure; print or commit a secret, a state file or a `.tfvars` with values; push to a branch you did
 not create; force-push without `--force-with-lease`; mark a PR ready; comment on GitHub; talk to the client or to
-Andrés; take a second ticket.
+Andrés; close a ticket or move its card; take a second ticket.
 
 ## Command sheet (Bash tool; bare, one per call)
 

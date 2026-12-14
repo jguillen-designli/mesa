@@ -94,3 +94,9 @@ no `&&`, no pipes), so it matches the allow rule.
     `BLOCKED <ticket> cannot read <name> (<why>) <web_url>` to your owner instead of guessing, with the `web_url`
     (Basecamp) so Andrés can open it himself. Say in
     your draft or reply what you read from each file.
+19. **Andrés closes tickets; nobody else does** (t119/t120, 2026-12-14: "Never close tickets, leave them as Te Espera").
+    When your work is finished, post the result with `MESA ticket reply <ref> --body - --ask`: 2-3 lines, the first word
+    "Terminado:" (a reviewer: one Spanish line without a sha, rule G12). That leaves the ticket in "Te espera" and its
+    card in Esperando. Then the `mesa/<ref>` upsert, the final handoff and `DONE`. Never `MESA ticket close`, never
+    `MESA task move <id> done`, not even when the ticket looks finished or the PR merged (hook G13 blocks both, for the
+    lead too; the server refuses a close from the CLI). A follow-up or anything new goes in a new ticket.

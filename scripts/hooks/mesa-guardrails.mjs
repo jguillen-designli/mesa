@@ -46,6 +46,11 @@
 //                Slack draft as sent ("Ya lo envié"), opens a salida file's folder ("Abrir carpeta", t87), approves a plan or decides a permission card through the raw
 //                API: those are Andrés's clicks. The raw /reviews/:id/close route is blocked the same way (the lead
 //                closes a card with `mesa review close`).
+//   G13 (rule 19) Nobody closes a ticket or moves its card to done: `mesa ticket close` and `mesa task move <id> done`
+//                (mesa or mesa.cmd, Bash and PowerShell, every session: the lead, teammates, live and sandbox) are blocked.
+//                Matched on the command with quoted text and heredoc / here-string bodies removed, so a reply body that
+//                mentions them passes. Finish with `mesa ticket reply <ref> --body - --ask` ("Terminado: ..."): the ticket
+//                waits in "Te espera" and the owner closes it from the board (t120). `mesa review close` stays the lead's (G4).
 //   G6 (rule 8)  run_in_background for git, gh, tests or builds. Only `mesa wait` may run in the background.
 //   G7 (rule 10) `gh pr create` without --draft, bare force push, --no-verify, `gh auth` changes.
 //   G11 (rule 16) Sandbox (MESA_ENV=sandbox, or `--env sandbox` on the hook command), lead and teammates alike:
@@ -89,6 +94,12 @@ const isGcalWrite = (tool) => {
 };
 const SLACK_SEND_MESSAGE = "mcp__claude_ai_Slack__slack_send_message";
 const SLACK_SEND_DRAFT = "mcp__claude_ai_Slack__slack_send_message_draft";
+
+// A command with its heredoc bodies (`<<'EOF' ... EOF`) and PowerShell here-strings (`@'...'@`, `@"..."@`) removed.
+const stripBodies = (cmd) =>
+  cmd
+    .replace(/<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\r?\n|$)/g, "<<\n")
+    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "''");
 
 const nonEmptyLines = (s) => s.split(/\r?\n/).filter((l) => l.trim()).length;
 
@@ -739,6 +750,12 @@ export async function check(input, { fetchImpl = fetch, base, sandbox = hookSand
   if (tool === "Bash" || tool === "PowerShell") {
     const cmd = String(ti.command ?? "");
     const c = cmd.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""'); // quoted text never matches a verb
+
+    // G13 (rule 19): only the owner closes a ticket, from the board. Heredoc and here-string bodies are text, not verbs.
+    const verbs = stripBodies(cmd).replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+    if (/\bmesa\b[^\n|;&]*\bticket\s+close\b|\bmesa\b[^\n|;&]*\btask\s+move\s+\S+\s+done\b/.test(verbs)) {
+      return block("G13", `rule 19: ${OWNER} closes tickets, nobody else: never \`mesa ticket close\`, never \`mesa task move <id> done\`, not even when the work is finished. Finish with \`mesa ticket reply <ref> --body - --ask\` and a note of 2-3 lines starting "Terminado:": the ticket waits in "Te espera", the card in Esperando, and ${OWNER} closes it from the board. A follow-up goes in a new ticket.`);
+    }
 
     const longRunning = /\bmesa\b[^\n|;&]*\bwait\b/.test(cmd) || /^\s*pnpm\s+(-C|--dir)\s+\S*designli[\\/]ops\S*\s+(start|dev)\s*$/.test(cmd) || startsOwnServer(cmd);
     if (ti.run_in_background === true && !longRunning &&/\b(git|gh|vitest|jest|pnpm|npm|npx|node\s+--test|terraform|tofu)\b/.test(c)) {
