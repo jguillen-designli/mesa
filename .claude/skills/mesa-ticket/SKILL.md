@@ -273,7 +273,7 @@ the ticket already holds. English, no secrets.
 
 ## Finishing (Andrés closes; nobody else)
 
-Andrés, 2026-12-14 (t119): "Never close tickets, leave them as \"Te Espera\"". No agent and no lead closes a ticket or
+Andrés, 2026-12-14 (t119): "Never close tickets, leave them as Te Espera". No agent and no lead closes a ticket or
 moves its card to done: only Andrés closes, from the board (preamble rule 19, hook G13). When the work is finished,
 whether Andrés asked for it or Claude did, the owner posts the result as one note of 2-3 lines whose first word is
 "Terminado:" with `MESA ticket reply <ref> --body - --ask`. That leaves the ticket in "Te espera" (`waiting_andres`, need
