@@ -49,3 +49,20 @@ export function qaFileUrl(ref: string, run: string, file: string, startSeconds?:
 
 /** A browser on the Mac Mesa runs on (loopback), the only place Abrir and Ver en Finder work. Same test as "Abrir carpeta" on a salida. */
 export const isMacHostname = (hostname: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(hostname);
+
+// t124 (the test commit): stubs, the implementation comes in the next commit.
+export function isQaVideoFile(_name: string): boolean {
+  throw new Error("not implemented");
+}
+export function qaVideoType(_name: string): "video/mp4" | "video/webm" | null {
+  throw new Error("not implemented");
+}
+export function qaDownloadUrl(_ref: string, _run: string, _file: string): string {
+  throw new Error("not implemented");
+}
+export function qaDownloadName(_ref: string, _run: string, _file: string): string {
+  throw new Error("not implemented");
+}
+export function qaShareTitle(_ref: string, _date: string): string {
+  throw new Error("not implemented");
+}
