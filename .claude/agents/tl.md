@@ -62,8 +62,9 @@ Same loop, with three changes: scenarios in the brief, tests first, and qa befor
    again (a new run). A code change after qa's `PASS` (a reviewer `FAIL` fix) means qa runs again on the new head
    before you call the criteria done.
 4. **Merge.** Plan one `merge_pr` `needs_ok` action per branch (label in Spanish: "Mergear <branch> a <base>").
-   Andrés watches qa's videos (the run folder is in qa's `PASS`; he opens `index.html` in Chrome) and approves; the lead
-   marks the PR ready and merges it with his gh account, after the approved step only. Daedalus: only into `develop`
+   Andrés watches qa's one video per run, every scenario in it (the run folder is in qa's `PASS`; he opens `index.html`
+   in Chrome) and approves; the lead marks the PR ready and merges it with his gh account, after the approved step
+   only. Daedalus: only into `develop`
    (staging is the Daedalus team's, prod is nobody's here). Never `--admin`; branch protection that needs another
    approver means the merge waits for a human: say so in the ticket.
 5. **Finish (the QA exception, `docs/TEAM.md` § 4).** After qa `PASS`, reviewer `PASS`, every criterion verified and

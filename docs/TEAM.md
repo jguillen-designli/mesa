@@ -36,8 +36,8 @@ every minute all day, mostly to learn that nothing changed, so it is Haiku; it o
 
 **When qa is used.** Only on a **Traction Lab** ticket (§ 4): a dev change to a repo that ships UI or a flow the team
 can run on its own machine, where the acceptance criteria are Given/When/Then scenarios. qa is the one role that runs
-the product: the local backend, the local frontend and the project's local Postgres, with Playwright video on, so
-Andrés can watch what the PR does before he approves the merge. The tl still checks every criterion against the PR and
+the product: the local backend, the local frontend and the project's local Postgres, with one continuous Playwright video
+per run (every scenario in it), so Andrés can watch what the PR does before he approves the merge. The tl still checks every criterion against the PR and
 the reviewer still checks the code; qa adds the run. A review, an infra change, an investigation or a message has no
 qa: Mesa's own tickets (Internal tooling) and client infra keep their `dev-`/`devops-` plus `reviewer-` team, and
 nothing in qa ever deploys.
@@ -89,8 +89,8 @@ acknowledgements (hook G3). Detail lives in the ticket; a message points at it.
 | team-lead → agent | the spawn prompt · `ANSWER <ref> <message id \| plan_approved \| plan_approved partial <ids> \| plan_revoked <ids> \| document_approved <attachmentId> <version> \| checklist <n> done\|open <doneCount>/<total> [all] \| salida.turn <salida> <turn>>` (`plan_revoked <ids>`: Andrés took those steps back, do not run them; `checklist`: he ticked or unticked step `n` of a checklist, `all` when the last step was ticked, see `mesa-ticket` § Checklists) · `SENT <ref> <salida> [comment ids]` · `CLOSED <ref>` · `REOPENED <ref>` · `HANDOFF-NOW <ref>` · `SPAWNED <ref> <name>` |
 | implementer → tl | `READY <ref> PR <url> at <sha>` |
 | reviewer/tl → implementer | `PASS <ref> #<n> at <sha>` · `FAIL <ref> #<n> at <sha>` + numbered items with `path:line` |
-| qa → dev | `FAIL <ref> #<n> at <sha>` + numbered bugs (scenario, expected vs seen) and the video path; the dev answers like a reviewer's FAIL: one push, then `READY <ref> at <sha>` |
-| qa → tl | `PASS <ref> #<n> at <sha>` + the run folder (`<recordings root>/<ref>/<yyyymmdd-hhmm>-<sha7>/`, with an `index.html` that plays the videos in Chrome) |
+| qa → dev | `FAIL <ref> #<n> at <sha>` + numbered bugs (scenario with its start time in the run's video, expected vs seen); the dev answers like a reviewer's FAIL: one push, then `READY <ref> at <sha>` |
+| qa → tl | `PASS <ref> #<n> at <sha>` + the run folder (`<recordings root>/<ref>/<yyyymmdd-hhmm>-<sha7>/`, with an `index.html` that plays the run's one video in Chrome, a click on a scenario seeking it) |
 | teammate → owner | `DONE <ref> <name> <result>` (the owner forwards what the lead needs) |
 
 ## 4. Ticket templates
@@ -181,7 +181,7 @@ and `findings` keeps its state. `mesa ticket reopen <ref> [--reason R]` reopens 
 | **Review** | a PR that needs Andrés's review (`mesa-sweep` gate; opened by PR intake on its own) or "haz un review pass" | `reviewer-<ref>` | none | his choice is executed (approve or post); then the lead closes the ticket, open findings included, and a new push from the PR author reopens that same ticket (`ticket.reopened`; `mesa ticket reopen` by hand) and brings `reviewer-<ref>-2` |
 | **Client technical request** | a client asks for a change (Basecamp, Slack, a forwarded email): "Matt asked for infra" | `tl-<ref>` | `devops-` or `dev-`, then `reviewer-`, then `writer-`; `researcher-` if the cause is unknown | the client reply is sent and Andrés closes it |
 | **Internal tooling** | changes to Mesa itself or other dev tools for Andrés (not client code) | `tl-<ref>` | `dev-` only: no separate `reviewer-`, no re-review rounds. The dev runs tsc, the full vitest, test:team and its own Playwright; the tl checks the criteria from the handoff and a quick diff read; nits never block, a bug found later is a new improvement | each change is merged by the lead |
-| **Traction Lab** | a dev change on a repo the team can run locally with scenarios to watch: Daedalus dev tickets, and repos created from `designli/traction-labs-base-template-v2` | `tl-<ref>` | `dev-` (tests first), then `qa-` (local stack, Playwright video), then `reviewer-` for the code | Andrés watched qa's videos and approved the branch's merge; the lead merged it (Daedalus: into `develop` only); the tl writes `mesa/<ref>` and leaves the ticket in "Te espera" ("Terminado: ..."): **the QA exception** below |
+| **Traction Lab** | a dev change on a repo the team can run locally with scenarios to watch: Daedalus dev tickets, and repos created from `designli/traction-labs-base-template-v2` | `tl-<ref>` | `dev-` (tests first), then `qa-` (local stack, one Playwright video per run), then `reviewer-` for the code | Andrés watched qa's video and approved the branch's merge; the lead merged it (Daedalus: into `develop` only); the tl writes `mesa/<ref>` and leaves the ticket in "Te espera" ("Terminado: ..."): **the QA exception** below |
 | **Investigation** | "resume este hilo", "por qué falla el build", "qué pasó con X" | `researcher-<ref>` | `writer-` if a message comes out of it | Andrés closes it; escalates to a tl when it needs a change |
 | **Simple reply** | a message that only needs words: answer a question, confirm, follow up | `writer-<ref>` | none | the salida is sent or denied |
 | **PR message** | `ticket.pr_message`: a Slack message about a PR whose ticket exists (PR intake) | the PR ticket's owner (the reviewer, or none yet) | `writer-<ref>` on the same ticket: classifies it, answers a question, records a notice | a notice: `mesa item pr-notice`; a question: the salida to the same Slack thread is sent or denied. The review goes on as usual |
@@ -200,11 +200,13 @@ marks removed), opens the draft PR, `READY` → **tl's static tests-first check*
 (`pulls/<n>/commits` plus each commit's files); a miss is a `FAIL` to the dev → `NEED qa <ref> PR <url>` → qa, in its
 own worktree of the PR branch: **step 0** runs the new tests at the red sha (expected failures, exit 0) and at the head
 (pass, unmarked), then the scenarios on the local stack (local backend and frontend started by Playwright's
-`webServer`, the project's one shared local Postgres), video on, into
-`$MESA_QA_RECORDINGS/<ref>/<yyyymmdd-hhmm>-<sha7>/` (Andrés's value: `~/Movies/mesa-qa`, kept 7 days, never on GitHub
-or in attachments) with an `index.html` for Chrome → `FAIL` to the dev (numbered bugs and the video path, one push,
-`READY`, a new qa run) or `PASS` to the tl → `NEED reviewer` for the code (`PASS`, or `FAIL` → one push → qa runs the
-new head again) → tl checks every criterion → Andrés watches the videos and approves the branch's merge in Mesa → the
+`webServer`, the project's one shared local Postgres), **one video per run, with every scenario in it** (one spec walks
+the scenarios in order, each in a `test.step`, with an on-page caption at each start; a second video only when a scenario
+needs another user or a clean session), into `$MESA_QA_RECORDINGS/<ref>/<yyyymmdd-hhmm>-<sha7>/` (Andrés's value:
+`~/Movies/mesa-qa`, kept 7 days, never on GitHub or in attachments) with an `index.html` for Chrome (the video, then the
+scenarios with verdict and start time; a click on a row seeks the video) → `FAIL` to the dev (numbered bugs, each with
+its scenario and start time in the video, one push, `READY`, a new qa run) or `PASS` to the tl → `NEED reviewer` for the code (`PASS`, or `FAIL` → one push → qa runs the
+new head again) → tl checks every criterion → Andrés watches the video and approves the branch's merge in Mesa → the
 lead runs the `merge_pr` step (§ 8) → tl writes `mesa/<ref>`, `DONE`. The merge of one branch is never approved for
 another. A flow that needs a change of the process itself (a new repo's local-stack recipe, a template-v2 backend
 Playwright config) is a `lesson/<repo>-local-qa-stack` entry written by the first qa, not a rule here.
@@ -388,7 +390,7 @@ Only the lead acts outward, and only after Andrés's approval:
   means Andrés took the step back or never approved it: do not run it, re-read the plan (`mesa ticket context`).
 
 - **Merging a Traction Lab branch** (`merge_pr`, one `needs_ok` step per branch): the lead acts only after that step is
-  approved (Andrés watched qa's videos). Marking the draft PR ready and merging it is the lead's, with Andrés's own gh
+  approved (Andrés watched qa's video). Marking the draft PR ready and merging it is the lead's, with Andrés's own gh
   account and never `--admin`. Before the merge the lead sets `mesa lead focus <ref>`, so any permission prompt the command raises
   lands on that ticket. Daedalus: only into `develop`; `staging` is promoted by the Daedalus team and prod is
   never touched, and a PR that is not the team's own is never touched either. If branch protection asks for an approval
