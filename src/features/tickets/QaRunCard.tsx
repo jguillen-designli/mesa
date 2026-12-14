@@ -3,15 +3,14 @@
 // Grabaciones page (src/features/grabaciones, t125): the same card, the same actions, the same urls. On the Mac, Abrir opens the
 // run's page (or its video, the mp4 when there is one) in a new tab, Ver en Finder reveals it, and each scenario opens the video
 // at its start. On the phone (t124) only the run's video crosses the tunnel: Ver plays it inline (a new tab could lose the Access
-// and mesa_token cookies of an installed iOS app), Descargar saves it, Compartir opens the share sheet, and a scenario seeks the
-// inline video. A run without a video keeps "Solo en el Mac".
-import { useReducer, useRef, useState, useSyncExternalStore } from "react";
+// and mesa_token cookies of an installed iOS app), Descargar saves it, Compartir opens the share sheet (one tap when the video loads within the tap's
+// activation, else a visible ready state and a second tap), and a scenario seeks the inline video. A run without a video keeps
+// "Solo en el Mac".
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useToast } from "@/components/ui/interactive";
 import { isMacHostname, mmss, qaDownloadName, qaDownloadUrl, qaFileUrl, qaShareTitle, qaVideoType, runDateLabel, verdictLabel, type QaRun } from "@/lib/domain/qa";
-import { canShareVideo, fetchVideoFile, shareLabel, shareReducer, shareTapAction, shareVideoFile } from "@/lib/domain/qa-share";
+import { canShareVideo, createShareController, fetchVideoFile, shareLabel, shareToast, type ShareController, type ShareState } from "@/lib/domain/qa-share";
 import { ticketApi } from "./api";
-
-const errorText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
 
 /** A ticket's runs: the latest open, the older ones under "Ejecuciones anteriores (n)". Nothing when there are none. */
 export function QaRunList({ ticketRef, runs, readOnly }: { ticketRef: string; runs: QaRun[]; readOnly?: boolean }) {
@@ -142,10 +141,13 @@ export function QaRunCard({ ticketRef, run, onMac, onReveal, readOnly }: { ticke
 }
 
 /**
- * Compartir, in two taps (t124): the first reads the video into memory with progress ("Preparando… 45 %"), the next one calls
- * navigator.share({ files }) as the first thing it does, because iOS drops the tap's user activation when a fetch of several MB
- * sits between the tap and share(). Shown only when this browser can share a file of the video's type. The fetch runs in the page,
- * not in a new tab: an installed iOS app has a cookie jar of its own.
+ * Compartir (t127): one tap when the video loads within the tap's user activation, else a visible ready state and a second tap.
+ * The tap reads the video into memory with progress ("Preparando… 45 %") and opens the share sheet right away when the activation
+ * is still valid; otherwise the button reads "Listo · toca para compartir" and the next tap calls navigator.share({ files }) first
+ * thing, with the cached File. This only wires the pure controller in qa-share.ts (every rule and the tap guard live there); each
+ * button owns one controller, so two videos on a page never share state or File. Shown only when this browser can share a file of
+ * the video's type. Nothing is fetched before a tap. The fetch runs in the page, not in a new tab: an installed iOS app has a
+ * cookie jar of its own.
  */
 function ShareButton({ ticketRef, run, file }: { ticketRef: string; run: QaRun; file: string }) {
   const toast = useToast();
@@ -156,30 +158,25 @@ function ShareButton({ ticketRef, run, file }: { ticketRef: string; run: QaRun; 
     () => canShareVideo(navigator, name, type),
     () => false,
   );
-  const [state, dispatch] = useReducer(shareReducer, { step: "idle" });
-  const blob = useRef<File | null>(null);
+  const [state, setState] = useState<ShareState>({ step: "idle" });
+  const controller = useRef<ShareController | null>(null);
   if (!canShare) return null;
   const tap = async () => {
-    const action = shareTapAction(state);
-    if (action === "share" && blob.current) {
-      try {
-        await shareVideoFile(navigator, blob.current, qaShareTitle(ticketRef, run.date));
-      } catch (e) {
-        toast({ text: `No se pudo compartir: ${errorText(e)}` });
-      }
-    } else if (action === "prepare") {
-      dispatch({ type: "start" });
-      try {
-        blob.current = await fetchVideoFile(qaFileUrl(ticketRef, run.run, file), name, type, (pct) => dispatch({ type: "progress", pct }));
-        dispatch({ type: "done" });
-      } catch (e) {
-        dispatch({ type: "failed" });
-        toast({ text: `No se pudo descargar: ${errorText(e)}` });
-      }
-    }
+    // Made on the first tap (the browser's navigator does not exist while rendering on the server).
+    controller.current ??= createShareController({
+      nav: navigator,
+      fetchFile: (onProgress) => fetchVideoFile(qaFileUrl(ticketRef, run.run, file), name, type, onProgress),
+      title: qaShareTitle(ticketRef, run.date),
+      now: () => Date.now(),
+      activation: () => navigator.userActivation?.isActive,
+      onState: setState,
+    });
+    const outcome = await controller.current.tap();
+    const text = outcome ? shareToast(outcome) : null;
+    if (text) toast({ text });
   };
   return (
-    <button type="button" className="btn sm" aria-busy={state.step === "preparing"} onClick={() => void tap()}>
+    <button type="button" className="btn sm" aria-busy={state.step === "preparing" || state.step === "sharing"} onClick={() => void tap()}>
       {shareLabel(state)}
     </button>
   );

@@ -125,7 +125,7 @@ describe("the two-tap state", () => {
     expect(shareReducer(b, { type: "done" })).toEqual({ step: "ready" });
     expect(shareReducer(b, { type: "failed" })).toEqual({ step: "idle" });
   });
-  it.fails('the button reads "Compartir", "Preparando… 45 %" while fetching, then "Listo · toca para compartir"', () => {
+  it('the button reads "Compartir", "Preparando… 45 %" while fetching, then "Listo · toca para compartir"', () => {
     expect(shareLabel(idle)).toBe("Compartir");
     expect(shareLabel({ step: "preparing", pct: 45 })).toBe("Preparando… 45 %");
     expect(shareLabel({ step: "preparing", pct: null })).toBe("Preparando…");
@@ -133,7 +133,7 @@ describe("the two-tap state", () => {
     expect(shareLabel({ step: "ready" })).not.toBe(shareLabel(idle));
     expect(shareLabel({ step: "sharing" })).toBe("Compartiendo…");
   });
-  it.fails("a tap while a share() call is pending does nothing", () => {
+  it("a tap while a share() call is pending does nothing", () => {
     expect(shareTapAction({ step: "sharing" })).toBe("ignore");
     expect(shareReducer({ step: "preparing", pct: 100 }, { type: "sharing" })).toEqual({ step: "sharing" });
   });
@@ -172,7 +172,7 @@ function rig(o: { share?: (data: ShareData) => Promise<void>; fetchFile?: (p: (p
 }
 
 describe("one tap when the video loads within the activation (criteria 1, 2)", () => {
-  it.fails("shares the File with the title right after the fetch, once, with no second tap", async () => {
+  it("shares the File with the title right after the fetch, once, with no second tap", async () => {
     const r = rig();
     const c = createShareController(r.deps);
     const outcome = await c.tap();
@@ -182,7 +182,7 @@ describe("one tap when the video loads within the activation (criteria 1, 2)", (
     expect(r.share).toHaveBeenCalledWith({ files: [mp4], title: TITLE });
     expect(c.state()).toEqual({ step: "ready" });
   });
-  it.fails("the label changes at once to Preparando… and follows the percent", async () => {
+  it("the label changes at once to Preparando… and follows the percent", async () => {
     const gate = deferred<File>();
     const r = rig({
       fetchFile: (onProgress) => {
@@ -198,7 +198,7 @@ describe("one tap when the video loads within the activation (criteria 1, 2)", (
     gate.resolve(mp4);
     await p;
   });
-  it.fails("without navigator.userActivation, a fetch under 4 s still shares; the share state shows while the sheet is pending", async () => {
+  it("without navigator.userActivation, a fetch under 4 s still shares; the share state shows while the sheet is pending", async () => {
     const sheet = deferred<void>();
     const r = rig({ activation: () => undefined, fetchMs: 3999, share: () => sheet.promise });
     const c = createShareController(r.deps);
@@ -211,7 +211,7 @@ describe("one tap when the video loads within the activation (criteria 1, 2)", (
 });
 
 describe("a fetch that outlives the activation (criterion 3)", () => {
-  it.fails("isActive false: share() is not called, the outcome is ready and the toast says so", async () => {
+  it("isActive false: share() is not called, the outcome is ready and the toast says so", async () => {
     const r = rig({ activation: () => false });
     const c = createShareController(r.deps);
     const outcome = await c.tap();
@@ -221,13 +221,13 @@ describe("a fetch that outlives the activation (criterion 3)", () => {
     expect(shareLabel(c.state())).toBe("Listo · toca para compartir");
     expect(shareToast(outcome!)).toMatch(/listo/i);
   });
-  it.fails("without the API, a fetch of 4 s or more is the same fallback", async () => {
+  it("without the API, a fetch of 4 s or more is the same fallback", async () => {
     const r = rig({ activation: () => undefined, fetchMs: 4000 });
     const outcome = await createShareController(r.deps).tap();
     expect(outcome?.kind).toBe("ready");
     expect(r.share).not.toHaveBeenCalled();
   });
-  it.fails("the next tap calls share() as its first await with the cached File, and does not fetch again", async () => {
+  it("the next tap calls share() as its first await with the cached File, and does not fetch again", async () => {
     const r = rig({ activation: () => false });
     const c = createShareController(r.deps);
     await c.tap();
@@ -240,7 +240,7 @@ describe("a fetch that outlives the activation (criterion 3)", () => {
 });
 
 describe("share errors (criteria 4-6)", () => {
-  it.fails("NotAllowedError on the automatic share: no error toast, ready with the same toast, the next tap shares", async () => {
+  it("NotAllowedError on the automatic share: no error toast, ready with the same toast, the next tap shares", async () => {
     let n = 0;
     const r = rig({
       share: async () => {
@@ -257,7 +257,7 @@ describe("share errors (criteria 4-6)", () => {
     expect(r.share).toHaveBeenCalledTimes(2);
     expect(r.fetchFile).toHaveBeenCalledTimes(1);
   });
-  it.fails("AbortError from the automatic share: no toast, ready, File kept, the next tap reopens the sheet without a fetch", async () => {
+  it("AbortError from the automatic share: no toast, ready, File kept, the next tap reopens the sheet without a fetch", async () => {
     let n = 0;
     const r = rig({
       share: async () => {
@@ -273,7 +273,7 @@ describe("share errors (criteria 4-6)", () => {
     expect(r.share).toHaveBeenCalledTimes(2);
     expect(r.fetchFile).toHaveBeenCalledTimes(1);
   });
-  it.fails("AbortError from a tap on the ready button: no toast, still ready", async () => {
+  it("AbortError from a tap on the ready button: no toast, still ready", async () => {
     let n = 0;
     const r = rig({
       activation: () => false,
@@ -290,7 +290,7 @@ describe("share errors (criteria 4-6)", () => {
     expect((await c.tap())?.kind).toBe("shared");
     expect(r.fetchFile).toHaveBeenCalledTimes(1);
   });
-  it.fails("another error on the automatic share (TypeError): toast with its message, ready, File kept", async () => {
+  it("another error on the automatic share (TypeError): toast with its message, ready, File kept", async () => {
     const r = rig({
       share: async () => {
         throw new TypeError("Invalid share data");
@@ -305,7 +305,7 @@ describe("share errors (criteria 4-6)", () => {
     expect(r.fetchFile).toHaveBeenCalledTimes(1);
     expect(r.share.mock.calls[1]![0]).toEqual({ files: [mp4], title: TITLE });
   });
-  it.fails("another error on a tap (DataError): the same toast, still ready", async () => {
+  it("another error on a tap (DataError): the same toast, still ready", async () => {
     const r = rig({
       activation: () => false,
       share: async () => {
@@ -321,7 +321,7 @@ describe("share errors (criteria 4-6)", () => {
 });
 
 describe("a failed fetch (criterion 7)", () => {
-  it.fails("share() is never called, the button is back to Compartir, the toast has the server's text and the next tap fetches again", async () => {
+  it("share() is never called, the button is back to Compartir, the toast has the server's text and the next tap fetches again", async () => {
     const gone = "Esta grabación ya no está en el Mac (se borran a los 7 días).";
     let n = 0;
     const r = rig({
@@ -344,7 +344,7 @@ describe("a failed fetch (criterion 7)", () => {
 });
 
 describe("taps that overlap (criterion 8)", () => {
-  it.fails("two taps at idle in the same frame start one fetch; a tap while preparing does nothing", async () => {
+  it("two taps at idle in the same frame start one fetch; a tap while preparing does nothing", async () => {
     const gate = deferred<File>();
     const r = rig({ fetchFile: () => gate.promise });
     const c = createShareController(r.deps);
@@ -357,7 +357,7 @@ describe("taps that overlap (criterion 8)", () => {
     expect((await first)?.kind).toBe("shared");
     expect(r.share).toHaveBeenCalledTimes(1);
   });
-  it.fails("a tap while a share() call is pending does nothing, so share() never runs twice at once", async () => {
+  it("a tap while a share() call is pending does nothing, so share() never runs twice at once", async () => {
     const sheet = deferred<void>();
     const r = rig({ share: () => sheet.promise });
     const c = createShareController(r.deps);
@@ -372,7 +372,7 @@ describe("taps that overlap (criterion 8)", () => {
 });
 
 describe("two videos on one page (criterion 9)", () => {
-  it.fails("each controller has its own state and File: preparing or ready on A leaves B alone, and B shares B's file", async () => {
+  it("each controller has its own state and File: preparing or ready on A leaves B alone, and B shares B's file", async () => {
     const fileB = new File(["b"], "t119-b.mp4", { type: "video/mp4" });
     const gateA = deferred<File>();
     const a = rig({ fetchFile: () => gateA.promise, activation: () => false });
@@ -394,7 +394,7 @@ describe("two videos on one page (criterion 9)", () => {
 });
 
 describe("after a completed share (criterion 10)", () => {
-  it.fails("the button stays ready with the File kept, and a later tap opens the sheet at once", async () => {
+  it("the button stays ready with the File kept, and a later tap opens the sheet at once", async () => {
     const r = rig();
     const c = createShareController(r.deps);
     expect((await c.tap())?.kind).toBe("shared");
@@ -408,7 +408,7 @@ describe("after a completed share (criterion 10)", () => {
 });
 
 describe("no prefetch (criterion 12)", () => {
-  it.fails("building the controller fetches nothing; the fetch starts with the tap", async () => {
+  it("building the controller fetches nothing; the fetch starts with the tap", async () => {
     const r = rig();
     const c = createShareController(r.deps);
     expect(r.fetchFile).not.toHaveBeenCalled();
