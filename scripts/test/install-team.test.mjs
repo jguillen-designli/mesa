@@ -37,7 +37,7 @@ test("allow list opens attachments (t41): Slack files and Basecamp uploads", () 
   for (const t of ["mcp__claude_ai_Slack__slack_read_file", "mcp__basecamp__get_upload", "mcp__basecamp__download_file"]) assert.ok(ALLOW.includes(t), t);
 });
 
-test("allow list lets qa make the mp4 copy (t124): the repo's own scripts/qa-mp4.mjs, Bash only", { todo: "t124" }, () => {
+test("allow list lets qa make the mp4 copy (t124): the repo's own scripts/qa-mp4.mjs, Bash only", () => {
   assert.ok(ALLOW.includes("Bash(node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs *)"));
   assert.ok(allowRules("/Users/x/mesa").includes("Bash(node /Users/x/mesa/scripts/qa-mp4.mjs *)"));
   assert.equal(ALLOW.filter((r) => r.includes("qa-mp4")).length, 1);

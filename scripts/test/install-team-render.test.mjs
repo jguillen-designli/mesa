@@ -55,7 +55,7 @@ const TODAY_ALLOW = [
   "mcp__claude_ai_Slack__slack_search_public_and_private",
   "mcp__claude_ai_Slack__slack_read_user_profile",
 ];
-const NEW_ALLOW = ["Bash(node G:/WorkSpace/designli/ops/vendor/pr-gh.mjs *)", "PowerShell(node G:/WorkSpace/designli/ops/vendor/pr-gh.mjs *)"];
+const NEW_ALLOW = ["Bash(node G:/WorkSpace/designli/ops/vendor/pr-gh.mjs *)", "PowerShell(node G:/WorkSpace/designli/ops/vendor/pr-gh.mjs *)", "Bash(node G:/WorkSpace/designli/ops/scripts/qa-mp4.mjs *)"];
 const NEW_ENV = ["env.MESA_GH_USER", "env.MESA_GIT_NAME", "env.MESA_GIT_EMAIL", "env.MESA_SLACK_USER_ID"];
 
 const ana = (extra = {}) => ({ "--gh-user": "ana-dev", "--git-name": "Ana Dev", "--git-email": "ana@example.com", "--slack-id": "U0ANA1234", "--owner-name": "Ana", ...extra });
@@ -63,7 +63,7 @@ const flags = (o) => Object.entries(o).flat();
 
 // ---------- criterion 4: the canonical output is today's plus only the listed additions ----------
 
-test("ALLOW for the original owner's repo is today's list plus exactly the vendored pr-gh rule", () => {
+test("ALLOW for the original owner's repo is today's list plus exactly the vendored pr-gh rules and the qa-mp4 one (t124)", () => {
   assert.deepEqual(ALLOW, [...TODAY_ALLOW, ...NEW_ALLOW]);
   assert.deepEqual(allowRules(CANON_REPO), ALLOW);
   assert.deepEqual(allowRules("G:\\WorkSpace\\designli\\ops\\"), ALLOW);

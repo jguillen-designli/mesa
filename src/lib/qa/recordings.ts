@@ -1,5 +1,5 @@
-// QA recordings on this Mac (t123). Server only. A QA run lives in MESA_QA_RECORDINGS/<ticket ref>/<run>/ (index.html, one
-// .webm, scenarios.json, Playwright's .last-run.json); Mesa finds them by scanning that folder, nothing is registered.
+// QA recordings on this Mac (t123, mp4 t124). Server only. A QA run lives in MESA_QA_RECORDINGS/<ticket ref>/<run>/ (index.html,
+// one .webm and its .mp4 copy, scenarios.json, Playwright's .last-run.json); Mesa finds them by scanning that folder, nothing is registered.
 // Every path is resolved to its real path and must sit exactly where the name says it does: <root>/<ref>/<run>/<file>.
 // A symlink or a `..` that leaves that place is not listed and not served. Nothing here throws.
 import fs from "node:fs";
@@ -17,8 +17,8 @@ const REF_RE = /^[A-Za-z0-9_-]+$/;
 /** yyyymmdd-hhmm-<sha7>[-<tag>], e.g. 20261214-1009-b61d37c-full. */
 const RUN_RE = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})-([0-9a-f]{7})(?:-([a-z0-9-]+))?$/;
 /** A file Mesa serves: a direct child, no hidden file, no slash. */
-const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(webm|html|json)$/;
-const TYPES: Record<string, string> = { webm: "video/webm", html: "text/html; charset=utf-8", json: "application/json" };
+const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|webm|html|json)$/;
+const TYPES: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", html: "text/html; charset=utf-8", json: "application/json" };
 
 const MAX_RUNS = 20;
 const MAX_SCENARIOS = 50;
@@ -80,11 +80,11 @@ function runDirOf(root: string | null | undefined, ref: string, run: string): st
   return dir === path.join(refDir, run) ? dir : null;
 }
 
-/** The run's video: the first top-level .webm by name that really is a file of the run folder. */
-function videoOf(dir: string): { name: string; path: string; size: number } | null {
+/** The run's first top-level file with this extension by name that really is a file of the run folder (a `.mp4.part` never matches). */
+function firstOf(dir: string, ext: "mp4" | "webm"): { name: string; path: string; size: number } | null {
   let names: string[];
   try {
-    names = fs.readdirSync(dir).filter((n) => FILE_RE.test(n) && n.endsWith(".webm")).sort();
+    names = fs.readdirSync(dir).filter((n) => FILE_RE.test(n) && n.endsWith(`.${ext}`)).sort();
   } catch {
     return null;
   }
@@ -94,6 +94,15 @@ function videoOf(dir: string): { name: string; path: string; size: number } | nu
   }
   return null;
 }
+
+/** The run's videos: the .mp4 and the .webm, and the one Mesa plays and shares (the mp4 when there is one, D2). */
+function videosOf(dir: string) {
+  const mp4 = firstOf(dir, "mp4");
+  const webm = firstOf(dir, "webm");
+  return { mp4, webm, video: mp4 ?? webm };
+}
+
+const brief = (f: { name: string; size: number } | null) => (f ? { name: f.name, size: f.size } : null);
 
 function readJson(dir: string, name: string): unknown {
   const f = childFile(dir, name);
@@ -142,14 +151,16 @@ export function listQaRuns(root: string | null | undefined, ref: string): QaRun[
       const info = parseRun(name);
       const dir = info ? runDirOf(root, ref, name) : null;
       if (!info || !dir) continue;
-      const video = videoOf(dir);
+      const { mp4, webm, video } = videosOf(dir);
       const scenarios = scenariosOf(dir);
       runs.push({
         run: name,
         date: info.date,
         sha: info.sha,
         tag: info.tag,
-        video: video ? { name: video.name, size: video.size } : null,
+        mp4: brief(mp4),
+        webm: brief(webm),
+        video: brief(video),
         hasIndex: childFile(dir, "index.html") !== null,
         scenarios,
         verdict: verdictOf(dir, scenarios),
@@ -174,12 +185,12 @@ export function resolveRunFile(root: string | null | undefined, ref: string, run
   }
 }
 
-/** What "Ver en Finder" shows: the run's video selected in its folder, or the run folder when it has no video. */
+/** What "Ver en Finder" shows: the run's video (the mp4 when there is one) selected in its folder, or the run folder when it has no video. */
 export function resolveRunTarget(root: string | null | undefined, ref: string, run: string): { path: string; kind: "video" | "folder" } | null {
   try {
     const dir = runDirOf(root, ref, run);
     if (!dir) return null;
-    const video = videoOf(dir);
+    const { video } = videosOf(dir);
     return video ? { path: video.path, kind: "video" } : { path: dir, kind: "folder" };
   } catch {
     return null;

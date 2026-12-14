@@ -98,6 +98,8 @@ export function allowRules(repo = CANONICAL.repo) {
     // t143: the vendored GitHub writer the lead runs after a click, from either shell (hook G5 still needs a released github salida).
     `Bash(node ${r}/vendor/pr-gh.mjs *)`,
     `PowerShell(node ${r}/vendor/pr-gh.mjs *)`,
+    // t124: the qa agent makes the .mp4 copy of its recording with the repo's own script (it resolves ffmpeg itself, no shell).
+    `Bash(node ${r}/scripts/qa-mp4.mjs *)`,
   ];
 }
 const ALLOW_COMMON = [

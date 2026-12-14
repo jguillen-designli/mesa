@@ -11,32 +11,31 @@ import { ffmpegArgs, resolveFfmpeg } from "../qa-mp4.mjs";
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "qa-mp4.mjs");
 const RUN = "20261214-1009-b61d37c-full";
-const TODO = { todo: "t124" };
 const tmp = (p) => realpathSync(mkdtempSync(join(tmpdir(), p)));
 
 // ---------- the ffmpeg lookup (D7): injected existence checks, no disk ----------
 
 const existsIn = (...paths) => (p) => paths.includes(p);
 
-test("MESA_FFMPEG wins when it exists", TODO, () => {
+test("MESA_FFMPEG wins when it exists", () => {
   const env = { MESA_FFMPEG: "/opt/custom/ffmpeg", PATH: "/usr/bin" };
   const got = resolveFfmpeg({ env, exists: existsIn("/opt/custom/ffmpeg", "/opt/homebrew/bin/ffmpeg") });
   assert.deepEqual(got, { path: "/opt/custom/ffmpeg" });
 });
 
-test("MESA_FFMPEG set to a path that is not there is an error, never a fallback to another ffmpeg", TODO, () => {
+test("MESA_FFMPEG set to a path that is not there is an error, never a fallback to another ffmpeg", () => {
   const env = { MESA_FFMPEG: "/opt/custom/ffmpeg", PATH: "/usr/bin" };
   const got = resolveFfmpeg({ env, exists: existsIn("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg") });
   assert.equal(got.path, undefined);
   assert.match(got.error, /ffmpeg not found/);
 });
 
-test("an empty MESA_FFMPEG counts as unset", TODO, () => {
+test("an empty MESA_FFMPEG counts as unset", () => {
   const got = resolveFfmpeg({ env: { MESA_FFMPEG: "  ", PATH: "" }, exists: existsIn("/opt/homebrew/bin/ffmpeg") });
   assert.deepEqual(got, { path: "/opt/homebrew/bin/ffmpeg" });
 });
 
-test("without MESA_FFMPEG the order is /opt/homebrew/bin, /usr/local/bin, then PATH", TODO, () => {
+test("without MESA_FFMPEG the order is /opt/homebrew/bin, /usr/local/bin, then PATH", () => {
   const env = { PATH: "/a:/b" };
   const all = existsIn("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/a/ffmpeg", "/b/ffmpeg");
   assert.deepEqual(resolveFfmpeg({ env, exists: all }), { path: "/opt/homebrew/bin/ffmpeg" });
@@ -45,12 +44,12 @@ test("without MESA_FFMPEG the order is /opt/homebrew/bin, /usr/local/bin, then P
   assert.deepEqual(resolveFfmpeg({ env, exists: existsIn("/b/ffmpeg") }), { path: "/b/ffmpeg" });
 });
 
-test("no ffmpeg anywhere: the message names MESA_FFMPEG", TODO, () => {
+test("no ffmpeg anywhere: the message names MESA_FFMPEG", () => {
   const got = resolveFfmpeg({ env: { PATH: "/a:/b" }, exists: () => false });
   assert.deepEqual(got, { error: "ffmpeg not found (set MESA_FFMPEG)" });
 });
 
-test("the ffmpeg arguments are the approved ones, the output a .part file", TODO, () => {
+test("the ffmpeg arguments are the approved ones, the output a .part file", () => {
   assert.deepEqual(ffmpegArgs("/r/walk.webm", "/r/walk.mp4.part"), [
     "-hide_banner", "-loglevel", "error", "-y",
     "-i", "/r/walk.webm",
@@ -89,7 +88,7 @@ function setup({ stub = "ok" } = {}) {
   return { root, runDir, bin, log, ffmpeg, run, cleanup };
 }
 
-test("converts each top-level .webm of the run to <base>.mp4 through the stub, with the approved arguments", TODO, () => {
+test("converts each top-level .webm of the run to <base>.mp4 through the stub, with the approved arguments", () => {
   const s = setup();
   try {
     writeFileSync(join(s.runDir, "second.webm"), "x");
@@ -98,14 +97,14 @@ test("converts each top-level .webm of the run to <base>.mp4 through the stub, w
     assert.equal(readFileSync(join(s.runDir, "walk.mp4"), "utf8"), "mp4-bytes");
     assert.ok(existsSync(join(s.runDir, "second.mp4")));
     assert.deepEqual(readdirSync(s.runDir).filter((n) => n.endsWith(".part")), []);
-    // the log holds the arguments of the last call: the second.webm one
-    assert.deepEqual(readFileSync(s.log, "utf8").trim().split("\n"), ffmpegArgs(join(s.runDir, "second.webm"), join(s.runDir, "second.mp4.part")));
+    // the log holds the arguments of the last call, in name order: walk.webm after second.webm
+    assert.deepEqual(readFileSync(s.log, "utf8").trim().split("\n"), ffmpegArgs(join(s.runDir, "walk.webm"), join(s.runDir, "walk.mp4.part")));
   } finally {
     s.cleanup();
   }
 });
 
-test("an .mp4 newer than its .webm is skipped, an older one is made again", TODO, () => {
+test("an .mp4 newer than its .webm is skipped, an older one is made again", () => {
   const s = setup();
   try {
     const webm = join(s.runDir, "walk.webm");
@@ -125,7 +124,7 @@ test("an .mp4 newer than its .webm is skipped, an older one is made again", TODO
   }
 });
 
-test("a failed conversion removes the .part, prints one English line and exits 1", TODO, () => {
+test("a failed conversion removes the .part, prints one English line and exits 1", () => {
   const s = setup({ stub: "fail" });
   try {
     const res = s.run([s.runDir]);
@@ -140,7 +139,7 @@ test("a failed conversion removes the .part, prints one English line and exits 1
   }
 });
 
-test("MESA_FFMPEG pointing at nothing: exit 2, ffmpeg not found, nothing written", TODO, () => {
+test("MESA_FFMPEG pointing at nothing: exit 2, ffmpeg not found, nothing written", () => {
   const s = setup();
   try {
     const before = readdirSync(s.runDir).sort();
@@ -153,7 +152,7 @@ test("MESA_FFMPEG pointing at nothing: exit 2, ffmpeg not found, nothing written
   }
 });
 
-test("a run folder outside MESA_QA_RECORDINGS, or no root: exit 3 and nothing written, not even for the valid folder next to it", TODO, () => {
+test("a run folder outside MESA_QA_RECORDINGS, or no root: exit 3 and nothing written, not even for the valid folder next to it", () => {
   const s = setup();
   const other = tmp("mesa-qa-mp4-other-");
   try {
@@ -173,7 +172,7 @@ test("a run folder outside MESA_QA_RECORDINGS, or no root: exit 3 and nothing wr
   }
 });
 
-test("the folder must be exactly <root>/<ref>/<run>: not the root, the ticket folder, another depth, a bad name or a symlink", TODO, () => {
+test("the folder must be exactly <root>/<ref>/<run>: not the root, the ticket folder, another depth, a bad name or a symlink", () => {
   const s = setup();
   const other = tmp("mesa-qa-mp4-other-");
   try {
@@ -197,7 +196,7 @@ test("the folder must be exactly <root>/<ref>/<run>: not the root, the ticket fo
   }
 });
 
-test("only real top-level lowercase .webm files are converted: not a symlink, a subfolder's file, an upper case name or a .part", TODO, () => {
+test("only real top-level lowercase .webm files are converted: not a symlink, a subfolder's file, an upper case name or a .part", () => {
   const s = setup();
   const other = tmp("mesa-qa-mp4-other-");
   try {
@@ -218,7 +217,7 @@ test("only real top-level lowercase .webm files are converted: not a symlink, a 
   }
 });
 
-test("a stale .mp4.part, even a symlink, is replaced and never written through", TODO, () => {
+test("a stale .mp4.part, even a symlink, is replaced and never written through", () => {
   const s = setup();
   const other = tmp("mesa-qa-mp4-other-");
   try {
@@ -235,7 +234,7 @@ test("a stale .mp4.part, even a symlink, is replaced and never written through",
   }
 });
 
-test("a run folder with no .webm is fine: exit 0, one line saying so, nothing written", TODO, () => {
+test("a run folder with no .webm is fine: exit 0, one line saying so, nothing written", () => {
   const s = setup();
   try {
     rmSync(join(s.runDir, "walk.webm"));
@@ -252,7 +251,7 @@ test("a run folder with no .webm is fine: exit 0, one line saying so, nothing wr
 
 const REAL = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => existsSync(p));
 
-test("with the real ffmpeg a tiny odd-sized clip becomes an even-sized, playable mp4", { todo: "t124", skip: REAL ? false : "no ffmpeg on this machine" }, () => {
+test("with the real ffmpeg a tiny odd-sized clip becomes an even-sized, playable mp4", { skip: REAL ? false : "no ffmpeg on this machine" }, () => {
   const s = setup();
   try {
     const webm = join(s.runDir, "walk.webm");

@@ -233,7 +233,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     fs.writeFileSync(path.join(runDir, "walk.mp4"), "abcdefghij");
   });
 
-  it.fails("serves the .mp4 as video/mp4 with the same safe headers and no CSP", async () => {
+  it("serves the .mp4 as video/mp4 with the same safe headers and no CSP", async () => {
     const res = await get(ref, RUN, "walk.mp4");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("video/mp4");
@@ -246,7 +246,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     expect(await text(res)).toBe("abcdefghij");
   });
 
-  it.fails("streams the .mp4 by Range: 206 with content-range, and 416 past the end", async () => {
+  it("streams the .mp4 by Range: 206 with content-range, and 416 past the end", async () => {
     const part = await get(ref, RUN, "walk.mp4", { range: "bytes=2-5" });
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
@@ -257,7 +257,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     expect(past.headers.get("content-range")).toBe("bytes */10");
   });
 
-  it.fails("?download=1 on a video sets content-disposition attachment named <ref>-<run>.<ext>", async () => {
+  it("?download=1 on a video sets content-disposition attachment named <ref>-<run>.<ext>", async () => {
     const mp4 = await get(ref, RUN, "walk.mp4", {}, "?download=1");
     expect(mp4.status).toBe(200);
     expect(mp4.headers.get("content-disposition")).toBe(`attachment; filename="${ref}-${RUN}.mp4"`);
@@ -272,7 +272,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     expect(part.headers.get("content-disposition")).toMatch(/^attachment/);
   });
 
-  it.fails("?download=1 is honoured for videos only: html and json stay inline, and any other value stays inline", async () => {
+  it("?download=1 is honoured for videos only: html and json stay inline, and any other value stays inline", async () => {
     for (const file of ["index.html", "scenarios.json"]) {
       const res = await get(ref, RUN, file, {}, "?download=1");
       expect(res.headers.get("content-disposition"), file).toBe(`inline; filename="${file}"`);
@@ -284,7 +284,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     }
   });
 
-  it.fails("the mp4 follows the same exact-name rule: a .part, an upper case name, a symlink out and a gone file are the same 404", async () => {
+  it("the mp4 follows the same exact-name rule: a .part, an upper case name, a symlink out and a gone file are the same 404", async () => {
     fs.writeFileSync(path.join(runDir, "walk.mp4.part"), "half");
     fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
     fs.symlinkSync(path.join(outside, "secret.mp4"), path.join(runDir, "leak.mp4"));
@@ -296,7 +296,12 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     }
   });
 
-  it.fails("through the tunnel the route serves a .mp4 and a .webm (the proxy already checked both keys)", async () => {
+  it("the file route answers GET only: nothing else is exported, so a write or a delete is a 405", async () => {
+    const mod = (await import("@/app/api/tickets/[id]/qa/[run]/[file]/route")) as Record<string, unknown>;
+    expect(Object.keys(mod).filter((k) => /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(k))).toEqual(["GET"]);
+  });
+
+  it("through the tunnel the route serves a .mp4 and a .webm (the proxy already checked both keys)", async () => {
     for (const file of ["walk.mp4", "walk.webm"]) {
       const res = await get(ref, RUN, file, TUNNEL);
       expect(res.status, file).toBe(200);
@@ -309,7 +314,7 @@ describe("GET /api/tickets/:id/qa/:run/:file for the mp4 and the download (t124)
     expect(range.status).toBe(206);
   });
 
-  it.fails("through the tunnel anything else is 403 local_only, decided on the decoded name, before the file is looked up", async () => {
+  it("through the tunnel anything else is 403 local_only, decided on the decoded name, before the file is looked up", async () => {
     fs.writeFileSync(path.join(runDir, "other.html"), "<html>other</html>");
     // the decoded name is what the route gets as the [file] param: "index%2Ehtml" arrives here as "index.html"
     for (const file of ["index.html", "Index.html", "other.html", "scenarios.json", ".last-run.json", "walk.mp4.part", "walk.MP4", "notes.txt", "gone.html", "..", "a/walk.mp4"]) {

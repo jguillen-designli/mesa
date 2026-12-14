@@ -164,7 +164,7 @@ describe("decideAccess", () => {
   const RUN = "20261214-1009-b61d37c-full";
   const qa = (file: string) => `/api/tickets/t119/qa/${RUN}/${file}`;
 
-  it.fails("QA videos (t124): a .mp4 and a .webm are reachable from the paired phone, with the JWT and the token", async () => {
+  it("QA videos (t124): a .mp4 and a .webm are reachable from the paired phone, with the JWT and the token", async () => {
     for (const file of ["t119-full-walkthrough.mp4", "t119-full-Walkthrough.webm", "a.mp4", "9f3c-1.webm"]) {
       expect(await decide(withJwt(), env, qa(file), TOKEN), file).toEqual({ allow: true, reason: "token" });
       expect(await decide({ ...withJwt(), "x-mesa-token": TOKEN }, env, qa(file)), file).toEqual({ allow: true, reason: "token" });
@@ -172,7 +172,21 @@ describe("decideAccess", () => {
     expect(await decide({ host: "localhost:8790" }, env, qa("a.mp4"))).toEqual({ allow: true, reason: "local" });
   });
 
-  it.fails("QA videos (t124): without the Access JWT it is 403, without the token 401, with a wrong token 401", async () => {
+  it("QA run (t124): everything under /qa/<run>/ that is not a lowercase .mp4 or .webm file name stays local only, with the JWT and the token", async () => {
+    const files = ["index.html", "scenarios.json", ".last-run.json", "reveal", "reveal/", "index%2Ehtml", "index%2ehtml", "walk%2Emp4", "walk.MP4", "walk.Mp4", "WALK.WEBM", "walk.mp4.part", "walk.mp4/", "walk.webm/", "walk.mp4%00", "walk.mp4%0A", "walk.mp4%2F", "-x.mp4", ".hidden.mp4", "walk.mov", "walk"];
+    for (const file of files) {
+      expect(await decide(withJwt(), env, qa(file), TOKEN), file).toMatchObject({ allow: false, status: 403, why: "local_only" });
+      expect(await decide({ ...withJwt(), "x-mesa-token": TOKEN }, env, qa(file)), file).toMatchObject({ allow: false, status: 403, why: "local_only" });
+      expect(await decide({ host: "localhost:8790" }, env, qa(file)), file).toEqual({ allow: true, reason: "local" });
+    }
+    // a forwarding header makes it remote even with a loopback Host
+    expect(await decide({ ...withJwt(), host: "127.0.0.1:8790" }, env, qa("index.html"), TOKEN)).toMatchObject({ allow: false, status: 403, why: "local_only" });
+    // only the last segment decides: a video name as the run or the ticket does not open the file next to it
+    expect(await decide(withJwt(), env, `/api/tickets/a.mp4/qa/${RUN}/index.html`, TOKEN)).toMatchObject({ allow: false, why: "local_only" });
+    expect(await decide(withJwt(), env, `/api/tickets/t119/qa/a.mp4/reveal`, TOKEN)).toMatchObject({ allow: false, why: "local_only" });
+  });
+
+  it("QA videos (t124): without the Access JWT it is 403, without the token 401, with a wrong token 401", async () => {
     const mp4 = qa("a.mp4");
     expect(await decide(viaTunnel, env, mp4, TOKEN)).toMatchObject({ allow: false, status: 403 });
     expect(await decide({ ...viaTunnel, "cf-access-jwt-assertion": "not-a-jwt" }, env, mp4, TOKEN)).toMatchObject({ allow: false, status: 403 });
@@ -251,7 +265,7 @@ describe("src/proxy.ts", () => {
     expect(api.headers.get("content-type") ?? "").not.toContain("text/html");
   });
 
-  it.fails("QA videos (t124): a forwarded .mp4 passes both keys and the files next to it stay refused", async () => {
+  it("QA videos (t124): a forwarded .mp4 passes both keys and the files next to it stay refused", async () => {
     configure();
     const headers = { host: "mesa.example.com", "cf-ray": "abc", "cf-access-jwt-assertion": await nowJwt(), cookie: `mesa_token=${TOKEN}` };
     const run = "20261214-1009-b61d37c-full";

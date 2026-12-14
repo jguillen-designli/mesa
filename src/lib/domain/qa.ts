@@ -1,4 +1,4 @@
-// "Grabaciones QA" (t123): the shape of a QA run and the pure helpers the ticket view uses. No Node imports, so the
+// "Grabaciones QA" (t123, phone video t124): the shape of a QA run and the pure helpers the ticket view uses. No Node imports, so the
 // client component can use it; the server scan is src/lib/qa/recordings.ts.
 
 export type QaVerdict = "pass" | "fail" | null;
@@ -17,7 +17,11 @@ export interface QaRun {
   date: string;
   sha: string;
   tag: string | null;
-  /** The first top-level .webm by name. */
+  /** The first top-level .mp4 by name (t124: the copy qa makes with scripts/qa-mp4.mjs), or null. */
+  mp4: { name: string; size: number } | null;
+  /** The first top-level .webm by name, or null. */
+  webm: { name: string; size: number } | null;
+  /** What Mesa plays, opens and shares: the mp4 when there is one, else the webm. */
   video: { name: string; size: number } | null;
   hasIndex: boolean;
   scenarios: QaScenario[];
@@ -50,19 +54,26 @@ export function qaFileUrl(ref: string, run: string, file: string, startSeconds?:
 /** A browser on the Mac Mesa runs on (loopback), the only place Abrir and Ver en Finder work. Same test as "Abrir carpeta" on a salida. */
 export const isMacHostname = (hostname: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(hostname);
 
-// t124 (the test commit): stubs, the implementation comes in the next commit.
-export function isQaVideoFile(_name: string): boolean {
-  throw new Error("not implemented");
+/**
+ * A file the tunnel may carry (t124): a run's video, lowercase .mp4 or .webm, a plain name. The same rule is in the file route
+ * (decoded name) and in src/lib/access.ts (the raw path); everything else in a run (index.html, scenarios.json, reveal) is Mac only.
+ */
+export const QA_VIDEO_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|webm)$/;
+export const isQaVideoFile = (name: string): boolean => QA_VIDEO_FILE_RE.test(name);
+
+/** The content type of a run's video file, by its extension; null for anything else. */
+export function qaVideoType(name: string): "video/mp4" | "video/webm" | null {
+  if (!isQaVideoFile(name)) return null;
+  return name.endsWith(".mp4") ? "video/mp4" : "video/webm";
 }
-export function qaVideoType(_name: string): "video/mp4" | "video/webm" | null {
-  throw new Error("not implemented");
+
+/** The video's route with ?download=1: the response is an attachment named <ref>-<run>.<ext> (Descargar). */
+export const qaDownloadUrl = (ref: string, run: string, file: string): string => `${qaFileUrl(ref, run, file)}?download=1`;
+
+/** The name a saved or shared video gets: <ref>-<run>.<ext>, the same as the route's content-disposition. */
+export function qaDownloadName(ref: string, run: string, file: string): string {
+  return `${ref}-${run}${file.endsWith(".mp4") ? ".mp4" : ".webm"}`;
 }
-export function qaDownloadUrl(_ref: string, _run: string, _file: string): string {
-  throw new Error("not implemented");
-}
-export function qaDownloadName(_ref: string, _run: string, _file: string): string {
-  throw new Error("not implemented");
-}
-export function qaShareTitle(_ref: string, _date: string): string {
-  throw new Error("not implemented");
-}
+
+/** The title the share sheet gets: "t119 · QA 14 dic · 10:09". */
+export const qaShareTitle = (ref: string, date: string): string => `${ref} · QA ${runDateLabel(date)}`;

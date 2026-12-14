@@ -50,7 +50,7 @@ describe("isMacHostname", () => {
 const RUN = "20261214-1009-b61d37c-full";
 
 describe("isQaVideoFile and qaVideoType (t124)", () => {
-  it.fails("only a lowercase .mp4 or .webm name is a video, and its type follows the extension", () => {
+  it("only a lowercase .mp4 or .webm name is a video, and its type follows the extension", () => {
     expect(isQaVideoFile("walk.mp4")).toBe(true);
     expect(isQaVideoFile("t119-full-Walkthrough.webm")).toBe(true);
     expect(qaVideoType("walk.mp4")).toBe("video/mp4");
@@ -63,7 +63,7 @@ describe("isQaVideoFile and qaVideoType (t124)", () => {
 });
 
 describe("qaDownloadUrl and qaDownloadName (t124)", () => {
-  it.fails("the download link is the file route with ?download=1, saved as <ref>-<run>.<ext>", () => {
+  it("the download link is the file route with ?download=1, saved as <ref>-<run>.<ext>", () => {
     expect(qaDownloadUrl("t119", RUN, "walk.mp4")).toBe(`/api/tickets/t119/qa/${RUN}/walk.mp4?download=1`);
     expect(qaDownloadUrl("t119", RUN, "walk.webm")).toBe(`/api/tickets/t119/qa/${RUN}/walk.webm?download=1`);
     expect(qaDownloadName("t119", RUN, "walk.mp4")).toBe(`t119-${RUN}.mp4`);
@@ -72,7 +72,7 @@ describe("qaDownloadUrl and qaDownloadName (t124)", () => {
 });
 
 describe("qaShareTitle (t124)", () => {
-  it.fails('reads "<ref> · QA <date>" with the run label', () => {
+  it('reads "<ref> · QA <date>" with the run label', () => {
     expect(qaShareTitle("t119", "2026-12-14T10:09")).toBe("t119 · QA 14 dic · 10:09");
   });
 });

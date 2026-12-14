@@ -51,7 +51,7 @@ describe("qaRoot", () => {
 });
 
 describe("listQaRuns", () => {
-  it.fails("reads the run's folder name, date, sha, tag, video, mp4, webm, index and verdict", () => {
+  it("reads the run's folder name, date, sha, tag, video, mp4, webm, index and verdict", () => {
     mk("t119", RUN, { "index.html": "<html></html>", "t119-full-walkthrough.webm": "0123456789", ".last-run.json": '{"status":"passed","failedTests":[]}' });
     expect(listQaRuns(root, "t119")).toEqual([
       {
@@ -97,7 +97,7 @@ describe("listQaRuns", () => {
     expect(only("t1", RUN)!.video).toEqual({ name: "a.webm", size: 2 });
   });
 
-  it.fails("lists the first top-level .mp4 and .webm by name, and the video is the mp4 when there is one", () => {
+  it("lists the first top-level .mp4 and .webm by name, and the video is the mp4 when there is one", () => {
     mk("t1", RUN, { "b.webm": "bbbb", "a.webm": "aa", "b.mp4": "mmmmmm", "a.mp4": "mmm", "sub/": "" });
     fs.writeFileSync(path.join(root, "t1", RUN, "sub", "0.mp4"), "z");
     const run = only("t1", RUN)!;
@@ -106,21 +106,21 @@ describe("listQaRuns", () => {
     expect(run.video).toEqual({ name: "a.mp4", size: 3 });
   });
 
-  it.fails("a run with only a .webm has mp4 null and the webm is the video; with only an .mp4 the webm is null", () => {
+  it("a run with only a .webm has mp4 null and the webm is the video; with only an .mp4 the webm is null", () => {
     mk("t1", RUN, { "walk.webm": "0123456789" });
     mk("t1", OLD, { "walk.mp4": "012" });
     expect(only("t1", RUN)).toMatchObject({ mp4: null, webm: { name: "walk.webm", size: 10 }, video: { name: "walk.webm", size: 10 } });
     expect(only("t1", OLD)).toMatchObject({ mp4: { name: "walk.mp4", size: 3 }, webm: null, video: { name: "walk.mp4", size: 3 } });
   });
 
-  it.fails("a half-written .mp4.part is never listed, so a run with only a .part falls back to the webm", () => {
+  it("a half-written .mp4.part is never listed, so a run with only a .part falls back to the webm", () => {
     mk("t1", RUN, { "walk.webm": "0123456789", "walk.mp4.part": "half" });
     expect(only("t1", RUN)).toMatchObject({ mp4: null, video: { name: "walk.webm", size: 10 } });
     mk("t1", OLD, { "walk.mp4.part": "half" });
     expect(only("t1", OLD)).toMatchObject({ mp4: null, webm: null, video: null });
   });
 
-  it.fails("an .mp4 that is a symlink out of the run folder, or an upper case .MP4, is not listed", () => {
+  it("an .mp4 that is a symlink out of the run folder, or an upper case .MP4, is not listed", () => {
     fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
     mk("t1", RUN, { "walk.webm": "0123456789", "Shout.MP4": "x" });
     fs.symlinkSync(path.join(outside, "secret.mp4"), path.join(root, "t1", RUN, "a.mp4"));
@@ -253,11 +253,11 @@ describe("resolveRunFile", () => {
     expect(resolveRunFile(root, "t1", RUN, "index.html")).toMatchObject({ size: 15, type: "text/html; charset=utf-8" });
     expect(resolveRunFile(root, "t1", RUN, "scenarios.json")).toMatchObject({ type: "application/json" });
   });
-  it.fails("serves the run's own .mp4 as video/mp4 with its size", () => {
+  it("serves the run's own .mp4 as video/mp4 with its size", () => {
     mk("t1", RUN, { "walk.mp4": "012345678" });
     expect(resolveRunFile(root, "t1", RUN, "walk.mp4")).toEqual({ path: path.join(root, "t1", RUN, "walk.mp4"), size: 9, type: "video/mp4" });
   });
-  it.fails("refuses a half-written .part, an upper case .MP4, a case-folded name and an .mp4 symlinked out of the run folder", () => {
+  it("refuses a half-written .part, an upper case .MP4, a case-folded name and an .mp4 symlinked out of the run folder", () => {
     mk("t1", RUN, { "walk.mp4": "x", "walk.mp4.part": "half" });
     fs.writeFileSync(path.join(outside, "secret.mp4"), "secret");
     fs.symlinkSync(path.join(outside, "secret.mp4"), path.join(root, "t1", RUN, "leak.mp4"));
@@ -282,7 +282,7 @@ describe("resolveRunTarget (Ver en Finder)", () => {
     mk("t1", RUN, { "walk.webm": "x", "index.html": "x" });
     expect(resolveRunTarget(root, "t1", RUN)).toEqual({ path: path.join(root, "t1", RUN, "walk.webm"), kind: "video" });
   });
-  it.fails("is the run's mp4 when there is one next to the webm (the file Mesa prefers everywhere)", () => {
+  it("is the run's mp4 when there is one next to the webm (the file Mesa prefers everywhere)", () => {
     mk("t1", RUN, { "walk.webm": "x", "walk.mp4": "y" });
     expect(resolveRunTarget(root, "t1", RUN)).toEqual({ path: path.join(root, "t1", RUN, "walk.mp4"), kind: "video" });
   });
