@@ -12,6 +12,8 @@ export interface RecordingGroup {
 
 export interface RecordingsData {
   groups: RecordingGroup[];
+  /** Set when the root holds more tickets than the page shows: how many it shows (the newest). */
+  cutAt?: number;
 }
 
 /** The groups the page draws: the listing of the root, each ticket folder with the title of the Mesa ticket that has that ref. */

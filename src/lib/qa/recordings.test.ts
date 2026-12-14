@@ -380,4 +380,13 @@ describe("listAllQaRuns (t125)", () => {
     expect(listAllQaRuns(path.join(root, "afile"))).toEqual([]);
     expect(refsOf(listAllQaRuns(root))).toEqual(["tok"]);
   });
+
+  it.fails("keeps the 50 tickets with the newest runs: with 51 folders the oldest one is dropped, the order stays newest first", () => {
+    for (let n = 0; n <= 50; n++) mk(`t${100 + n}`, `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+    const groups = listAllQaRuns(root);
+    expect(groups).toHaveLength(50);
+    expect(refsOf(groups)[0]).toBe("t150");
+    expect(refsOf(groups)).not.toContain("t100");
+    expect(refsOf(groups)[49]).toBe("t101");
+  });
 });

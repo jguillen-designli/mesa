@@ -14,7 +14,7 @@ import { ticketApi } from "./api";
 const errorText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
 
 /** A ticket's runs: the latest open, the older ones under "Ejecuciones anteriores (n)". Nothing when there are none. */
-export function QaRunList({ ticketRef, runs }: { ticketRef: string; runs: QaRun[] }) {
+export function QaRunList({ ticketRef, runs, readOnly }: { ticketRef: string; runs: QaRun[]; readOnly?: boolean }) {
   // The buttons need this Mac (the files are on it, Finder opens on it): a browser on loopback only, as "Abrir carpeta" on a salida.
   const onMac = useSyncExternalStore(
     () => () => {},
@@ -46,7 +46,7 @@ export function QaRunList({ ticketRef, runs }: { ticketRef: string; runs: QaRun[
   );
 }
 
-export function QaRunCard({ ticketRef, run, onMac, onReveal }: { ticketRef: string; run: QaRun; onMac: boolean; onReveal: () => void }) {
+export function QaRunCard({ ticketRef, run, onMac, onReveal, readOnly }: { ticketRef: string; run: QaRun; onMac: boolean; onReveal: () => void; readOnly?: boolean }) {
   const open = run.hasIndex ? "index.html" : (run.video?.name ?? null);
   const none = !run.video && !run.hasIndex;
   const [watching, setWatching] = useState(false);

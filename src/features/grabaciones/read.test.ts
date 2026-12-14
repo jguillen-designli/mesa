@@ -49,4 +49,16 @@ describe("loadRecordings (t125)", () => {
     expect(loadRecordings(r, path.join(root, "nope")).groups).toEqual([]);
     expect(loadRecordings(r, root).groups).toEqual([]);
   });
+
+  it.fails("is cut to the 50 tickets with the newest runs, and says how many it shows", () => {
+    for (let n = 1; n <= 60; n++) run(`t${1000 + n}`, `20261214-10${String(n).padStart(2, "0")}-b61d37c`);
+    const data = loadRecordings(r, root);
+    expect(data.groups).toHaveLength(50);
+    expect(data.groups[0]!.ref).toBe("t1060");
+    expect(data.groups[49]!.ref).toBe("t1011");
+    expect(data.cutAt).toBe(50);
+    fs.rmSync(path.join(root, "t1060"), { recursive: true });
+    for (let n = 1; n <= 10; n++) fs.rmSync(path.join(root, `t${1000 + n}`), { recursive: true });
+    expect(loadRecordings(r, root).cutAt).toBeUndefined();
+  });
 });

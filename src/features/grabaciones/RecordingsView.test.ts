@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { qaDownloadUrl, qaFileUrl, type QaRun } from "@/lib/domain/qa";
+import { QaRunCard } from "@/features/tickets/QaRunCard";
 import { QaRuns } from "@/features/tickets/QaRuns";
 import { RecordingsView } from "./RecordingsView";
 import type { RecordingsData } from "./read";
@@ -84,5 +85,28 @@ describe("RecordingsView (t125)", () => {
     expect(html).toContain("No hay grabaciones QA en este Mac.");
     expect(html).toContain("7 días");
     expect(headings(html)).toEqual([]);
+  });
+
+  it.fails("a folder that is not a Mesa ticket's ref (unknown, or named like a ticket id) shows its runs read-only on the phone: no action, no url, no link or button rows", () => {
+    for (const ref of ["t999", "tk_e278ukq1i2g0"]) {
+      const html = render({ groups: [{ ref, title: null, runs: [mkRun(), mkRun({ run: OLD, date: "2026-12-14T10:03", sha: "c8d1483" })] }] });
+      expect(headings(html), ref).toEqual([ref]);
+      for (const shown of ["14 dic · 10:09", "b61d37c", "Pasó", "Abre el panel", "00:03", "c8d1483"]) expect(html, `${ref} ${shown}`).toContain(shown);
+      expect(html).toContain("sin acciones");
+      for (const gone of [">Ver<", ">Descargar<", "Compartir", "Ver en Finder", "Abrir", "Solo en el Mac", "<button", "<video", "<a ", "/api/tickets/", "download="]) expect(html, `${ref} ${gone}`).not.toContain(gone);
+      expect(html).not.toMatch(/<li><(a|button)/);
+    }
+  });
+
+  it.fails("the same read-only card on the Mac: no Abrir, no Ver en Finder, no link or button rows", () => {
+    const html = renderToStaticMarkup(createElement(QaRunCard, { ticketRef: "t999", run: mkRun(), onMac: true, onReveal: () => {}, readOnly: true }));
+    expect(html).toContain("Abre el panel");
+    for (const gone of ["Abrir", "Ver en Finder", "<button", "<a ", "/api/tickets/"]) expect(html, gone).not.toContain(gone);
+  });
+
+  it.fails("says when the list was cut to the newest tickets", () => {
+    const html = render({ groups: data.groups, cutAt: 50 });
+    expect(html).toContain("Mostrando los 50 tickets con grabaciones más recientes");
+    expect(render(data)).not.toContain("Mostrando los");
   });
 });
